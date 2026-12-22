@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block title %}Receipt {{ item.id }}{% endblock %}
+{% block content %}
+<div class="wrap page narrow">
+  <div class="receipt panel">
+    <span class="symbol">{{ icon('check') }}</span>
+    <div class="eyebrow">Transaction receipt</div>
+    <h1>{{ item.amount_cents|money }}</h1>
+    <p>Posted · {{ item.created_at|date_label(true) }}</p>
+    <dl class="pairs">
+      <div><dt>Reference</dt><dd>AT-{{ '%07d'|format(item.id) }}</dd></div>
+      <div><dt>Account</dt><dd>{{ item.number }}</dd></div>
+      <div><dt>{{ 'To' if item.amount_cents < 0 else 'From' }}</dt><dd>{{ item.counterparty }}</dd></div>
+      <div><dt>Description</dt><dd>{{ item.description }}</dd></div>
+      <div><dt>Currency</dt><dd>USD</dd></div>
+    </dl>
+    <a class="btn" href="{{ url_for('portal.dashboard') }}">Return to overview {{ icon('arrow') }}</a>
+  </div>
+</div>
+{% endblock %}

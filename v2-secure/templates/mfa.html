@@ -1,0 +1,14 @@
+{% extends "auth_layout.html" %}
+{% block title %}Verify sign-in{% endblock %}
+{% block panel %}
+<span class="symbol">{{ icon('lock') }}</span>
+<h1>Verify your identity</h1>
+<p>Enter the six-digit code from your authenticator. Codes change every 30 seconds.</p>
+<form class="fields" method="post">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <label>Verification code<input type="text" class="otp" name="code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code" required></label>
+  <button class="btn" type="submit">Verify and sign in {{ icon('arrow') }}</button>
+</form>
+{% if demo_otp %}<p class="subtle">Classroom mode · Check the local server console. <a href="{{ url_for('auth.mfa') }}">Refresh code</a></p>{% endif %}
+<a href="{{ url_for('auth.login') }}">Return to sign in</a>
+{% endblock %}

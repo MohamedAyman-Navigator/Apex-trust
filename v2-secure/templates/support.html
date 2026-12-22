@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% from "components.html" import heading %}
+{% block title %}Support{% endblock %}
+{% block content %}
+<div class="wrap page">
+  {{ heading('Customer care', 'How can we help?', 'Submit a note and review your previous messages.') }}
+  <div class="dual">
+    <section class="panel">
+      <h2>New support note</h2>
+      <form class="fields" method="post">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <label>Message<textarea name="body" rows="6" maxlength="1000" placeholder="Describe what you need help with…" required></textarea></label>
+        <small>Up to 1,000 characters. Leave out passwords, PINs and verification codes.</small>
+        <button class="btn" type="submit">Submit note {{ icon('send') }}</button>
+      </form>
+    </section>
+    <section class="panel notes">
+      <h2>Your notes</h2>
+      {% for note in notes %}
+      <article><small>{{ note.created_at|date_label(true) }}</small><p>{{ note.body }}</p></article>
+      {% else %}<p>No notes submitted yet.</p>{% endfor %}
+    </section>
+  </div>
+</div>
+{% endblock %}

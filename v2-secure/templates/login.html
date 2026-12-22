@@ -1,0 +1,13 @@
+{% extends "auth_layout.html" %}
+{% block title %}Sign in{% endblock %}
+{% block panel %}
+<h1>Welcome back</h1>
+<p>Sign in to your ApexTrust account.</p>
+<form class="fields" method="post">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <label>Email address<input type="email" name="email" autocomplete="username" maxlength="254" placeholder="you@example.com" required></label>
+  <label>Password<input type="password" name="password" autocomplete="current-password" maxlength="128" required></label>
+  <button class="btn" type="submit">Continue {{ icon('arrow') }}</button>
+</form>
+<p class="subtle">New to ApexTrust? <a href="{{ url_for('auth.register') }}">Open an account</a></p>
+{% endblock %}

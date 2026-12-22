@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% from "components.html" import heading, status %}
+{% block title %}Transfer money{% endblock %}
+{% block content %}
+<div class="wrap page">
+  {{ heading('Payments', 'Transfer money', 'Send funds to another ApexTrust checking account.') }}
+  <div class="dual">
+    <section class="panel">
+      <h2>Transfer details</h2>
+      <form class="fields" method="post">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <input type="hidden" name="payment_token" value="{{ payment_token }}">
+        <label>Recipient account number<input name="recipient" type="text" inputmode="numeric" autocomplete="off" maxlength="10" placeholder="10 digits" required></label>
+        <label>Amount (USD)<input type="text" name="amount" inputmode="decimal" maxlength="12" placeholder="0.00" required></label>
+        <label>Memo (optional)<input type="text" name="memo" maxlength="120" placeholder="What’s this for?"></label>
+        <button class="btn" type="submit" {% if account.frozen %}disabled{% endif %}>Send money {{ icon('send') }}</button>
+      </form>
+    </section>
+    <aside>
+      <div class="panel tint">
+        <div class="split"><h2>From</h2>{{ status(account) }}</div>
+        <dl class="pairs">
+          <div><dt>Checking</dt><dd>{{ account.number }}</dd></div>
+          <div><dt>Balance</dt><dd>{{ account.balance_cents|money }}</dd></div>
+        </dl>
+        {% if account.frozen %}<p>Transfers are paused on this account.</p>{% endif %}
+      </div>
+      <p class="hint">{{ icon('info') }} Check the recipient and amount carefully. Funds move as soon as you select Send money.</p>
+    </aside>
+  </div>
+</div>
+{% endblock %}

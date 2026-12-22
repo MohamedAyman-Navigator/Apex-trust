@@ -1,0 +1,60 @@
+{% from "components.html" import icon, brand %}
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#093d35">
+  <title>{% block title %}Personal banking{% endblock %} · ApexTrust Bank</title>
+  <link rel="icon" href="{{ url_for('static', filename='mark.svg') }}" type="image/svg+xml">
+  <link rel="stylesheet" href="{{ url_for('static', filename='bank.css') }}">
+</head>
+<body{% if request.path == '/' %} class="landing"{% endif %}>
+<a class="skip" href="#main">Skip to content</a>
+<header class="masthead">
+  <div class="wrap mast">
+    <a class="brand" href="{{ url_for('portal.index') }}" aria-label="ApexTrust Bank home">{{ brand() }}</a>
+    {% if viewer %}
+    <nav aria-label="Banking">
+      {% if is_admin %}
+        <a href="{{ url_for('portal.admin') }}" {% if request.path == '/admin' %}aria-current="page"{% endif %}>Bank overview</a>
+        <a href="{{ url_for('portal.admin') }}#audit">Audit log</a>
+      {% else %}
+        {% for path, title in [(url_for('portal.dashboard'), 'Overview'), (url_for('portal.transfer'), 'Transfer'), (url_for('portal.search'), 'Activity'), (url_for('portal.support'), 'Support')] %}
+          <a href="{{ path }}" {% if request.path == path %}aria-current="page"{% endif %}>{{ title }}</a>
+        {% endfor %}
+      {% endif %}
+    </nav>
+    <div class="actions">
+      <span class="user-name"><span class="avatar">{{ viewer.name[0]|upper }}</span>{{ viewer.name.split()|first }}</span>
+      <form method="post" action="{{ url_for('auth.logout') }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <button class="text-link" type="submit" title="Sign out">{{ icon('exit') }}<span>Sign out</span></button>
+      </form>
+    </div>
+    {% else %}
+    <nav class="public-nav" aria-label="Personal banking">
+      <a href="{{ url_for('portal.index') }}#banking">Everyday banking</a>
+      <a href="{{ url_for('portal.index') }}#help">Help</a>
+    </nav>
+    <div class="actions">
+      <a class="text-link" href="{{ url_for('auth.login') }}">{{ icon('lock') }} Sign in</a>
+      <a class="btn small" href="{{ url_for('auth.register') }}">Open account {{ icon('arrow-up') }}</a>
+    </div>
+    {% endif %}
+  </div>
+</header>
+<main id="main">
+
+  {% for kind, message in get_flashed_messages(with_categories=true) %}
+    <div class="wrap flash {{ kind }}" role="alert">{{ icon('info') }} {{ message }}</div>
+  {% endfor %}
+  {% block content %}{% endblock %}
+</main>
+<footer>
+  <div class="wrap foot">
+    <span>© ApexTrust Bank · Fictional university project</span>
+    <span>{{ icon('lock') }} Hardened edition · Local HTTPS</span>
+  </div>
+</footer>
+</body>
+</html>

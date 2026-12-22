@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% from "components.html" import activity, heading, status %}
+{% block title %}Overview{% endblock %}
+{% block content %}
+<div class="wrap page">
+  {{ heading('Account overview', 'Welcome back, ' ~ (viewer.name.split()|first) ~ '.') }}
+  <div class="summary-grid">
+    <section class="balance">
+      <div class="split"><span>Everyday checking</span>{{ status(account) }}</div>
+      <small>Current balance</small>
+      <strong>{{ account.balance_cents|money }}</strong>
+      <div class="split"><span class="number">{{ account.number }}</span>
+        <a href="{{ url_for('portal.account_detail', account_id=account.id) }}">Account details {{ icon('arrow-up') }}</a>
+      </div>
+    </section>
+    <section class="panel quick">
+      <h2>Quick actions</h2>
+      <div>
+        {% for glyph, title, path in [('send', 'Transfer', url_for('portal.transfer')), ('search', 'Find activity', url_for('portal.search')), ('chat', 'Support', url_for('portal.support'))] %}
+          <a href="{{ path }}"><span class="symbol">{{ icon(glyph) }}</span>{{ title }}</a>
+        {% endfor %}
+      </div>
+    </section>
+  </div>
+  {% if account.frozen %}<p class="flash error">Transfers are paused while this account is frozen. <a href="{{ url_for('portal.support') }}">Contact support</a></p>{% endif %}
+  <section class="panel">
+    <div class="split"><h2>Recent activity</h2><a class="text-link" href="{{ url_for('portal.search') }}">View all {{ icon('arrow') }}</a></div>
+    {{ activity(items) }}
+  </section>
+</div>
+{% endblock %}

@@ -1,0 +1,501 @@
+"""Build the 15-slide management deck from docs/PRESENTATION_SLIDES.md and local screenshots."""
+
+import re
+from dataclasses import dataclass
+from pathlib import Path
+from zipfile import ZipFile
+
+from pptx import Presentation
+from pptx.dml.color import RGBColor
+from pptx.enum.shapes import MSO_CONNECTOR, MSO_SHAPE
+from pptx.enum.text import MSO_ANCHOR, MSO_AUTO_SIZE, PP_ALIGN
+from pptx.oxml.xmlchemy import OxmlElement
+from pptx.util import Inches, Pt
+
+DOCS = Path(__file__).resolve().parents[1] / "docs"
+SOURCE = DOCS / "PRESENTATION_SLIDES.md"
+OUTPUT = DOCS / "ApexTrust_Bank_Security_Presentation.pptx"
+W, H = 13 + 1 / 3, 7.5
+LEFT, RIGHT = 0.68, W - 0.68
+FULL = RIGHT - LEFT
+NAVY, BLUE, PANEL = "081C31", "102E47", "0E263E"
+RULE, SUBTLE = "284960", "ABC5D4"
+WHITE, MINT, GOLD = "F7FBFA", "71E3C5", "F1C171"
+BODY, SEA, DEEP = "D1E1E9", "15596A", "124658"
+SANS, SERIF = "Segoe UI", "Georgia"
+
+
+@dataclass
+class Brief:
+    number: int
+    title: str
+    section: str
+    lead: str
+    table: list[list[str]]
+    notes: str
+    picture: str = ""
+    alt: str = ""
+
+    @property
+    def rows(self):
+        return self.table[1:]
+
+
+def read_briefs():
+    briefs = []
+    groups = re.split(r"(?m)^## (\d\d)\. (.+)$", SOURCE.read_text(encoding="utf-8"))[1:]
+    for pos in range(0, len(groups), 3):
+        count, title, text = groups[pos : pos + 3]
+        lines = [line.strip() for line in text.strip().splitlines() if line.strip()]
+        section = lines[0].strip("*")
+        lead = lines[1]
+        table = [
+            [field.strip() for field in line[1:-1].split("|")]
+            for line in lines
+            if line.startswith("|") and not line.startswith("| ---")
+        ]
+        note = next(line for line in lines if line.startswith("**Manager’s notes** "))
+        image = re.search(r"!\[([^\]]+)\]\((media/[a-z]+\.png)\)", text)
+        if not table or any(len(row) != len(table[0]) for row in table):
+            raise ValueError(f"Invalid Markdown table on slide {count}")
+        briefs.append(
+            Brief(
+                int(count),
+                title,
+                section,
+                lead,
+                table,
+                note.split("** ", 1)[1],
+                image[2] if image else "",
+                image[1] if image else "",
+            )
+        )
+    if [b.number for b in briefs] != list(range(1, 16)):
+        raise ValueError("Expected the 15 consecutive numbered sections in the slide source.")
+    return briefs
+
+
+def color(value):
+    return RGBColor.from_string(value)
+
+
+def solid(fill, value):
+    fill.solid()
+    fill.fore_color.rgb = color(value)
+
+
+def box(slide, x, y, w, h, fill, shape=MSO_SHAPE.RECTANGLE):
+    obj = slide.shapes.add_shape(shape, Inches(x), Inches(y), Inches(w), Inches(h))
+    solid(obj.fill, fill)
+    obj.line.fill.background()
+    obj.shadow.inherit = False
+    return obj
+
+
+def line(slide, x1, y1, x2, y2, shade=RULE, weight=0.85):
+    obj = slide.shapes.add_connector(
+        MSO_CONNECTOR.STRAIGHT, Inches(x1), Inches(y1), Inches(x2), Inches(y2)
+    )
+    obj.line.color.rgb = color(shade)
+    obj.line.width = Pt(weight)
+    obj.shadow.inherit = False
+    return obj
+
+
+def type_style(p, size, shade, bold=False, face=SANS, align=PP_ALIGN.LEFT, italic=False):
+    p.alignment = align
+    p.space_after = p.space_before = Pt(0)
+    p.line_spacing = 1.02
+    p.font.name = face
+    p.font.size = Pt(size)
+    p.font.bold = bold
+    p.font.italic = italic
+    p.font.color.rgb = color(shade)
+
+
+def label(
+    slide,
+    x,
+    y,
+    w,
+    h,
+    text,
+    size=16,
+    shade=WHITE,
+    bold=False,
+    face=SANS,
+    align=PP_ALIGN.LEFT,
+    wrap=True,
+    top=False,
+    italic=False,
+):
+    obj = slide.shapes.add_textbox(Inches(x), Inches(y), Inches(w), Inches(h))
+    obj.name = text[:48].replace("\n", " ")
+    frame = obj.text_frame
+    frame.clear()
+    frame.auto_size = MSO_AUTO_SIZE.NONE
+    frame.word_wrap = wrap
+    frame.vertical_anchor = MSO_ANCHOR.TOP if top else MSO_ANCHOR.MIDDLE
+    frame.margin_top = frame.margin_bottom = frame.margin_left = frame.margin_right = 0
+    p = frame.paragraphs[0]
+    p.text = text.replace("\n", "\v")
+    type_style(p, size, shade, bold, face, align, italic)
+    return obj
+
+
+def mark(slide, x, y, size):
+    box(slide, x, y, size, size * 0.88, MINT, MSO_SHAPE.ISOSCELES_TRIANGLE)
+    box(
+        slide,
+        x + size * 0.21,
+        y + size * 0.364,
+        size * 0.58,
+        size * 0.52,
+        NAVY,
+        MSO_SHAPE.ISOSCELES_TRIANGLE,
+    )
+    box(
+        slide,
+        x + size * 0.355,
+        y + size * 0.615,
+        size * 0.29,
+        size * 0.265,
+        GOLD,
+        MSO_SHAPE.ISOSCELES_TRIANGLE,
+    )
+
+
+def mast(slide, brief):
+    mark(slide, LEFT, 0.32, 0.32)
+    label(slide, LEFT + 0.43, 0.25, 4.7, 0.38, "ApexTrust Bank", 16, WHITE, True, SERIF)
+    label(
+        slide,
+        6.21,
+        0.28,
+        RIGHT - 6.21,
+        0.32,
+        brief.section.upper(),
+        11,
+        MINT,
+        True,
+        align=PP_ALIGN.RIGHT,
+    )
+    line(slide, LEFT, 0.77, RIGHT, 0.77)
+    label(slide, LEFT, 0.94, FULL, 0.62, brief.title, 32, WHITE, face=SERIF, wrap=False)
+    label(slide, LEFT, 1.64, FULL, 0.39, brief.lead, 16, BODY, wrap=False)
+
+
+def footer(slide, number):
+    line(slide, LEFT, 6.97, RIGHT, 6.97, RULE, 0.7)
+    line(slide, LEFT, 6.97, LEFT + FULL * number / 15, 6.97, MINT, 1.2)
+    label(
+        slide, LEFT, 7.025, 7.8, 0.28, "DIGITAL BANKING     /     PRE-LAUNCH REVIEW", 9.5, SUBTLE, True
+    )
+    label(
+        slide,
+        10.75,
+        7.02,
+        RIGHT - 10.75,
+        0.29,
+        f"{number:02}    /    15",
+        11,
+        WHITE,
+        True,
+        align=PP_ALIGN.RIGHT,
+    )
+
+
+def screenshot(slide, brief, x, y, w):
+    pic = slide.shapes.add_picture(str(DOCS / brief.picture), Inches(x), Inches(y), width=Inches(w))
+    pic.name = brief.alt
+    pic._element.nvPicPr.cNvPr.set("descr", brief.alt)
+    return pic
+
+
+def list_rows(slide, rows, x, y, w, step, body=15.5, title=18, numbered=True, offset=0):
+    indent = 0.62 if numbered else 0
+    for i, (name, detail) in enumerate(rows):
+        top = y + step * i
+        if i:
+            line(slide, x, top - 0.06, x + w, top - 0.06)
+        if numbered:
+            label(slide, x, top + 0.035, 0.48, 0.34, f"{i + offset + 1:02}", 14.5, MINT, True)
+        label(slide, x + indent, top, w - indent, 0.41, name, title, WHITE, True)
+        label(slide, x + indent, top + 0.455, w - indent, step - 0.53, detail, body, BODY, top=True)
+
+
+def cell_lines(cell, shade):
+    # Override the default PowerPoint table style with fine, consistent separators.
+    props = cell._tc.get_or_add_tcPr()
+    for side in ("L", "R", "T", "B"):
+        edge = OxmlElement("a:ln" + side)
+        edge.set("w", "7900")
+        paint = OxmlElement("a:solidFill")
+        rgb = OxmlElement("a:srgbClr")
+        rgb.set("val", shade)
+        paint.append(rgb)
+        edge.append(paint)
+        props.insert(0, edge)
+
+
+def table(
+    slide, data, fractions, x=LEFT, y=2.32, w=FULL, h=4.21, size=15, numeric=False, highlight=False
+):
+    count, cols = len(data), len(fractions)
+    assert len(data[0]) == cols and abs(sum(fractions) - 1) < 0.001
+    obj = slide.shapes.add_table(count, cols, Inches(x), Inches(y), Inches(w), Inches(h))
+    obj.name = " / ".join(data[0])
+    grid = obj.table
+    grid.first_row = True
+    grid.horz_banding = False
+    head = 0.55
+    for col, ratio in enumerate(fractions):
+        grid.columns[col].width = Inches(w * ratio)
+    for row, values in enumerate(data):
+        grid.rows[row].height = Inches(head if row == 0 else (h - head) / (count - 1))
+        for col, value in enumerate(values):
+            cell = grid.cell(row, col)
+            cell.vertical_anchor = MSO_ANCHOR.MIDDLE
+            cell.margin_left = cell.margin_right = Inches(0.155)
+            cell.margin_top = cell.margin_bottom = Inches(0.025)
+            cell.text_frame.word_wrap = True
+            total = highlight and row == count - 1
+            fill = DEEP if (row == 0 or total) else (PANEL if row % 2 else BLUE)
+            solid(cell.fill, fill)
+            cell_lines(cell, RULE)
+            shade = MINT if row == 0 else (WHITE if col == 0 or total else BODY)
+            if row and value in ("Critical", "Pending"):
+                shade = GOLD
+            elif row and value in ("Complete", "Yes", "6 of 6", "+$85.00"):
+                shade = MINT
+            p = cell.text_frame.paragraphs[0]
+            p.text = value.upper() if row == 0 else value
+            align = PP_ALIGN.RIGHT if numeric and col > 0 else PP_ALIGN.LEFT
+            type_style(p, 12 if row == 0 else size, shade, row == 0 or col == 0 or total, SANS, align)
+    return obj
+
+
+def cover(slide, b):
+    # All artwork is composed of editable PowerPoint shapes.
+    mark(slide, LEFT, 0.55, 0.52)
+    label(slide, LEFT + 0.7, 0.56, 4.4, 0.42, "DIGITAL BANKING", 14, MINT, True)
+    line(slide, LEFT, 1.27, RIGHT, 1.27)
+    label(slide, LEFT, 1.94, 7.9, 0.38, "PRE-LAUNCH SECURITY REVIEW", 14, GOLD, True)
+    label(slide, LEFT - 0.04, 2.48, 8.3, 1.11, b.title, 54, WHITE, face=SERIF, wrap=False)
+    label(slide, LEFT, 3.69, 7.85, 0.75, b.lead, 33, MINT, face=SERIF)
+    line(slide, LEFT, 4.94, LEFT + 1, 4.94, GOLD, 2.8)
+    label(slide, LEFT, 5.2, 7.8, 0.42, "   /   ".join(b.rows[0]), 16, BODY)
+    label(slide, LEFT, 5.77, 7.8, 0.42, "   ·   ".join(b.rows[1]), 16, WHITE, True)
+    # A rising sun behind the bank's geometric peak.
+    box(slide, 9.68, 1.99, 2.32, 2.32, GOLD, MSO_SHAPE.OVAL)
+    box(slide, 7.65, 2.44, 4.97, 3.92, BLUE, MSO_SHAPE.ISOSCELES_TRIANGLE)
+    box(slide, 9.14, 3.64, 3.62, 2.72, DEEP, MSO_SHAPE.ISOSCELES_TRIANGLE)
+    for i in range(13):
+        d = i * 0.129
+        line(slide, 7.67 + d, 6.36, 10.135, 2.44 + d * 1.58, MINT, 0.95)
+        line(slide, 10.135, 2.44 + d * 1.58, 12.60 - d, 6.36, MINT, 0.95)
+    box(slide, 9.70, 5.65, 0.87, 0.71, GOLD, MSO_SHAPE.ISOSCELES_TRIANGLE)
+
+
+def architecture(slide, b):
+    for i, (part, desc) in enumerate(b.rows):
+        x = LEFT + 3.085 * i
+        if i < 3:
+            line(slide, x + 0.50, 2.82, x + 3.09, 2.82, SEA, 2)
+        box(slide, x, 2.53, 0.58, 0.58, MINT if i != 3 else GOLD, MSO_SHAPE.OVAL)
+        label(slide, x, 2.52, 0.58, 0.57, str(i + 1), 18, NAVY, True, align=PP_ALIGN.CENTER)
+        label(slide, x, 3.28, 2.7, 0.53, part, 22, WHITE, True)
+        label(slide, x, 3.96, 2.72, 1.03, desc, 16.5, BODY, top=True)
+    box(slide, LEFT, 5.34, FULL, 1.13, BLUE)
+    line(slide, 6.60, 5.55, 6.60, 6.26, RULE, 1)
+    for x, title, detail, shade in [
+        (1, "01   /   PROTOTYPE", "HTTP  5000     ·     baseline.sqlite3", GOLD),
+        (6.94, "02   /   HARDENED", "HTTPS  8443     ·     bank.sqlite3", MINT),
+    ]:
+        label(slide, x, 5.47, 5.4, 0.32, title, 12, shade, True)
+        label(slide, x, 5.86, 5.4, 0.43, detail, 17.5, WHITE)
+
+
+def login_path(slide, b):
+    list_rows(slide, b.rows, LEFT, 2.26, 7.32, 1.49, body=15.5, title=18)
+    box(slide, 8.40, 2.29, 4.25, 4.39, PANEL)
+    label(slide, 8.76, 2.50, 3.46, 0.36, "FAILURE LIMITS", 12, MINT, True)
+    for i, (count, tag) in enumerate([("5", "per account"), ("15", "per IP address")]):
+        y = 3.01 + i * 1.14
+        label(slide, 8.73, y, 1.15, 0.86, count, 43, WHITE, face=SERIF)
+        label(slide, 9.80, y + 0.16, 2.61, 0.68, tag, 16, BODY)
+        line(slide, 8.76, y + 1.02, 12.26, y + 1.02)
+    label(slide, 8.76, 5.50, 3.52, 0.35, "15-minute block", 18, GOLD, True)
+    label(slide, 8.76, 5.99, 3.59, 0.42, "HTTP 429 with a wait time", 15, BODY)
+
+
+def proof(slide, b):
+    record = re.search(r"all (\d+) cases passed, with no failures or skips", b.notes)
+    if not record:
+        raise ValueError("Confirm the recorded test result in the notes for slide 12.")
+    count = record.group(1)
+    label(slide, LEFT, 2.45, 4.28, 1.15, f"{count} / {count}", 52, MINT, face=SERIF, wrap=False)
+    label(slide, LEFT, 3.66, 3.92, 0.54, "automated cases passed", 17.5, WHITE, True)
+    line(slide, LEFT, 4.56, 4.43, 4.56)
+    label(slide, LEFT, 4.83, 3.85, 0.45, "0 failed      0 skipped", 16, WHITE, True)
+    label(slide, LEFT, 5.55, 3.78, 1.08, "Local pytest run\n22 December 2026", 15.5, SUBTLE)
+    line(slide, 4.85, 2.42, 4.85, 6.58, RULE, 1.2)
+    for i, (test, result) in enumerate(b.rows):
+        y = 2.25 + 0.89 * i
+        label(slide, 5.22, y, 7.4, 0.34, test, 15.3, MINT, True)
+        label(slide, 5.22, y + 0.32, 7.42, 0.5, result, 14.5, BODY, top=True)
+
+
+def final_decision(slide, b):
+    mark(slide, LEFT, 0.46, 0.45)
+    label(slide, LEFT + 0.62, 0.46, 5, 0.42, "ApexTrust Bank", 18, WHITE, True, SERIF)
+    label(
+        slide, 7.70, 0.48, RIGHT - 7.70, 0.33, b.section.upper(), 11.5, MINT, True, align=PP_ALIGN.RIGHT
+    )
+    line(slide, LEFT, 1.12, RIGHT, 1.12)
+    label(slide, LEFT, 1.76, 5.40, 0.48, b.title.upper(), 13.2, GOLD, True)
+    label(slide, LEFT, 2.43, 5.76, 2.85, b.lead, 36, WHITE, face=SERIF, top=True)
+    line(slide, LEFT, 5.60, LEFT + 1.20, 5.60, MINT, 2.7)
+    label(slide, LEFT, 5.9, 5.4, 0.46, "Company Manager  ·  Digital Banking", 15.2, SUBTLE)
+    label(slide, 6.68, 1.71, 5.86, 0.52, b.table[0][0].upper(), 13.2, MINT, True)
+    list_rows(slide, b.rows, 6.68, 2.47, 5.91, 1.40, body=15, title=17, numbered=False)
+
+
+def render(slide, b):
+    solid(slide.background.fill, NAVY)
+    slide.notes_slide.notes_text_frame.text = b.notes
+    n = b.number
+    if n not in (1, 15):
+        mast(slide, b)
+    if n == 1:
+        cover(slide, b)
+    elif n == 2:
+        list_rows(slide, b.rows, LEFT, 2.32, 5.38, 1.45)
+        screenshot(slide, b, 6.52, 2.28, 6.13)
+    elif n == 3:
+        architecture(slide, b)
+    elif n == 4:
+        table(slide, b.table, [0.15, 0.37, 0.48], h=4.35)
+    elif n == 5:
+        table(slide, b.table, [0.35, 0.13, 0.26, 0.26], h=4.36, size=15)
+    elif n == 6:
+        list_rows(slide, b.rows[:3], LEFT, 2.34, 5.63, 1.44, body=15.2, title=17)
+        line(slide, 6.66, 2.37, 6.66, 6.5, RULE)
+        list_rows(slide, b.rows[3:], 7.02, 2.34, 5.63, 1.44, body=15.2, title=17, offset=3)
+    elif n == 7:
+        screenshot(slide, b, LEFT, 2.34, 6.57)
+        label(
+            slide,
+            LEFT,
+            5.86,
+            6.45,
+            0.35,
+            "V1    /    LOCAL HTTP    /    127.0.0.1:5000",
+            12,
+            GOLD,
+            True,
+        )
+        label(
+            slide, LEFT, 6.24, 6.55, 0.41, "The two builds share this customer interface.", 14.5, BODY
+        )
+        list_rows(slide, b.rows, 7.72, 2.21, 4.94, 1.14, body=14.2, title=16.5, numbered=False)
+    elif n == 8:
+        login_path(slide, b)
+    elif n == 9:
+        screenshot(slide, b, LEFT, 2.31, 7.03)
+        list_rows(slide, b.rows, 8.03, 2.26, 4.62, 1.47, body=14.5, title=17, numbered=False)
+    elif n == 10:
+        table(
+            slide,
+            b.table,
+            [0.22, 0.26, 0.23, 0.29],
+            w=9.03,
+            y=2.36,
+            h=3.09,
+            size=15.5,
+            numeric=True,
+            highlight=True,
+        )
+        label(slide, LEFT, 5.74, 9.04, 0.41, "Total deposits stayed at $44,555.75.", 19, MINT, True)
+        label(
+            slide,
+            LEFT,
+            6.17,
+            9.1,
+            0.52,
+            "Both balances, both entries and the audit event commit together.",
+            15,
+            BODY,
+        )
+        screenshot(slide, b, 10.29, 2.10, 2.16)
+    elif n == 11:
+        for i, (boundary, control) in enumerate(b.rows):
+            y = 2.28 + 0.87 * i
+            line(slide, LEFT, y, RIGHT, y)
+            label(slide, LEFT + 0.03, y + 0.11, 0.48, 0.57, f"{i + 1:02}", 14, MINT, True)
+            label(slide, LEFT + 0.68, y + 0.11, 2.58, 0.57, boundary, 16, WHITE, True)
+            label(slide, 4.06, y + 0.08, 8.53, 0.65, control, 15.1, BODY)
+    elif n == 12:
+        proof(slide, b)
+    elif n == 13:
+        table(slide, b.table, [0.30, 0.28, 0.42], h=3.77, size=15.4)
+        label(
+            slide,
+            LEFT,
+            6.31,
+            FULL,
+            0.37,
+            "Local observations    /    scans/before/config_check.md    and    scans/after/config_check.md",
+            13,
+            SUBTLE,
+        )
+    elif n == 14:
+        table(slide, b.table, [0.48, 0.20, 0.32], h=4.23, size=15.4)
+    elif n == 15:
+        final_decision(slide, b)
+    footer(slide, n)
+
+
+def verify(path, briefs):
+    with ZipFile(path) as archive:
+        if archive.testzip() is not None:
+            raise RuntimeError("PowerPoint archive validation failed.")
+    saved = Presentation(path)
+    if len(saved.slides) != 15:
+        raise RuntimeError("Expected exactly 15 slides.")
+    for slide, b in zip(saved.slides, briefs):
+        if slide.notes_slide.notes_text_frame.text != b.notes:
+            raise RuntimeError(f"Speaker notes missing from slide {b.number}")
+        if not any(
+            shape.has_text_frame and shape.text.lower() == b.title.lower() for shape in slide.shapes
+        ):
+            raise RuntimeError(f"Missing title on slide {b.number}")
+        for obj in slide.shapes:
+            if (
+                obj.left < 0
+                or obj.top < 0
+                or obj.left + obj.width > saved.slide_width + 1
+                or obj.top + obj.height > saved.slide_height + 1
+            ):
+                raise RuntimeError(f"Off-slide shape on {b.number}: {obj.name}")
+
+
+def main():
+    briefs = read_briefs()
+    deck = Presentation()
+    deck.slide_width, deck.slide_height = Inches(W), Inches(H)
+    deck.core_properties.title = "ApexTrust Bank — Online Banking Portal"
+    deck.core_properties.author = "Company Manager, ApexTrust Bank"
+    deck.core_properties.subject = "Pre-launch software security review"
+    deck.core_properties.keywords = "Flask, SQLite, OWASP, classroom banking"
+    for brief in briefs:
+        render(deck.slides.add_slide(deck.slide_layouts[6]), brief)
+    draft = OUTPUT.with_suffix(".tmp")
+    deck.save(draft)
+    verify(draft, briefs)
+    draft.replace(OUTPUT)
+    print(f"Built and reopened {OUTPUT.name} | 15 slides | 15 speaker notes | bounds checked")
+
+
+if __name__ == "__main__":
+    main()

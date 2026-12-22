@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="wrap auth-area">
+  <aside class="auth-art">
+    <div class="eyebrow">ApexTrust Bank</div>
+    <h2>Everyday<br><em>banking.</em></h2>
+    <p>One account for your balance, transfers and receipts.</p>
+  </aside>
+  <section class="auth-pane">
+    {% block panel %}{% endblock %}
+  </section>
+</div>
+{% endblock %}

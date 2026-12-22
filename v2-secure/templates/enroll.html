@@ -1,0 +1,9 @@
+{% extends "auth_layout.html" %}
+{% block title %}Set up verification{% endblock %}
+{% block panel %}
+<h1>Set up verification</h1>
+<p>In your authenticator, add a time-based account called ApexTrust for {{ email }}. Enter this private setup key once.</p>
+<code class="setup-key">{{ setup_key }}</code>
+<p>The key is shown only on this page. Save it securely before continuing. Keep it out of recordings.</p>
+<a class="btn" href="{{ url_for('auth.login') }}">Continue to sign in {{ icon('arrow') }}</a>
+{% endblock %}
