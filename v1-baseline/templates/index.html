@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+{% block content %}
+<section class="hero">
+  <div class="wrap hero-inner">
+    <div class="hero-copy">
+      <p class="eyebrow">Personal banking</p>
+      <h1>Your money,<br><em>in clear view.</em></h1>
+      <p class="lead">Check your balance, move money and keep track of every transaction in one place.</p>
+      <div class="row">
+        {% if viewer %}
+          <a class="btn" href="{% if is_admin %}{{ url_for('admin') }}{% else %}{{ url_for('dashboard') }}{% endif %}">Go to overview {{ icon('arrow') }}</a>
+        {% else %}
+          <a class="btn" href="{{ url_for('login') }}">Sign in to banking {{ icon('arrow') }}</a>
+          <a class="text-link" href="{{ url_for('register') }}">Open an account {{ icon('arrow-up') }}</a>
+        {% endif %}
+      </div>
+    </div>
+    <div class="card-stage" aria-hidden="true">
+      <div class="bank-card">
+        <div class="card-top"><span class="brand">{{ brand() }}</span>{{ icon('contactless') }}</div>
+        <div class="chip"></div>
+        <div class="card-bottom"><span>•••• <b>4820</b></span><small>DEBIT</small></div>
+      </div>
+    </div>
+  </div>
+</section>
+<section id="banking" class="wrap features" aria-label="Everyday banking">
+  {% for glyph, title, body in [
+    ('wallet', 'Account overview', 'See your available balance and latest activity at a glance.'),
+    ('send', 'Bank transfers', 'Send money to another ApexTrust account and keep a receipt.'),
+    ('chat', 'Customer support', 'Leave a note for the team and revisit your messages anytime.')
+  ] %}
+  <article><span class="symbol">{{ icon(glyph) }}</span><div><h2>{{ title }}</h2><p>{{ body }}</p></div></article>
+  {% endfor %}
+</section>
+<section class="help wrap" id="help">
+  <div><p class="eyebrow">Banking help</p><h2>Common questions</h2></div>
+  <div>
+    <details><summary>Where can I find my account number?</summary><p>Sign in and open the overview. Your ten-digit account number appears below your balance.</p></details>
+    <details><summary>How do I save a receipt?</summary><p>Choose a transaction under Activity. Open the print dialog in your browser and choose Save as PDF.</p></details>
+    <details><summary>What if my account is frozen?</summary><p>Open Support to leave a note for our team. You can still review your account and transaction history.</p></details>
+  </div>
+</section>
+{% endblock %}

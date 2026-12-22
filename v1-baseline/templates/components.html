@@ -1,0 +1,42 @@
+{% macro icon(name) -%}
+<svg class="icon" width="22" height="22" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+  <use href="{{ url_for('static', filename='icons.svg') }}#{{ name }}"></use>
+</svg>
+{%- endmacro %}
+
+{% macro brand() -%}
+<img width="41" height="41" alt="" src="{{ url_for('static', filename='mark.svg') }}">
+<span>ApexTrust<small> BANK</small></span>
+{%- endmacro %}
+
+{% macro status(account) -%}
+<span class="status{% if account.frozen %} frozen{% endif %}">{{ 'Frozen' if account.frozen else 'Active' }}</span>
+{%- endmacro %}
+
+{% macro activity(items) %}
+{% if items %}
+<ul class="ledger">
+{% for item in items %}
+  <li>
+    <a href="{{ url_for('receipt', tx_id=item.id) }}">
+      <span class="symbol {% if item.amount_cents > 0 %}incoming{% endif %}">{{ icon('arrow-down' if item.amount_cents > 0 else 'arrow-up') }}</span>
+      <span class="entry"><strong>{{ item.description }}</strong><small>{{ item.counterparty }}</small></span>
+      <time>{{ item.created_at|date_label }}</time>
+      <span class="amount {% if item.amount_cents > 0 %}credit{% endif %}">{{ '+' if item.amount_cents > 0 }}{{ item.amount_cents|money }}</span>
+      {{ icon('next') }}
+    </a>
+  </li>
+{% endfor %}
+</ul>
+{% else %}
+<div class="empty">{{ icon('search') }}<h3>No transactions found</h3><p>Posted activity matching your search will appear here.</p></div>
+{% endif %}
+{% endmacro %}
+
+{% macro heading(section, title, summary='') %}
+<div class="page-heading">
+  <div class="eyebrow">{{ section }}</div>
+  <h1>{{ title }}</h1>
+  {% if summary %}<p>{{ summary }}</p>{% endif %}
+</div>
+{% endmacro %}

@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% from "components.html" import activity, heading %}
+{% block title %}Activity{% endblock %}
+{% block content %}
+<div class="wrap page">
+  {{ heading('Everyday checking · ' ~ account.number, 'Transaction activity') }}
+  <section class="panel">
+    <form class="search" action="{{ url_for('search') }}" method="get" role="search">
+      <label>Search by description<input type="search" name="q" value="{{ q }}" placeholder="e.g. Monthly Salary" maxlength="100"></label>
+      <button class="btn" type="submit">{{ icon('search') }} Search</button>
+      {% if q %}<a class="text-link" href="{{ url_for('search') }}">Clear</a>{% endif %}
+    </form>
+    <div class="split"><h2>{{ 'Search results' if q else 'All transactions' }}</h2><small>{{ items|length }} found</small></div>
+    {{ activity(items) }}
+  </section>
+</div>
+{% endblock %}

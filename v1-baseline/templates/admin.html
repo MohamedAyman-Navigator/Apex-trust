@@ -1,0 +1,58 @@
+{% extends "base.html" %}
+{% from "components.html" import heading, status %}
+{% block title %}Bank overview{% endblock %}
+{% block content %}
+<div class="wrap page">
+  {{ heading('Administration', 'Bank overview') }}
+  <div class="panel stats">
+    <div><small>Total deposits · USD</small><strong>{{ total|money }}</strong></div>
+    <div><small>Customer accounts</small><strong>{{ customers|selectattr('role','equalto','customer')|list|length }}</strong></div>
+    <div><small>Frozen accounts</small><strong>{{ customers|selectattr('frozen')|list|length }}</strong></div>
+  </div>
+  <section class="panel">
+    <h2>Users and accounts</h2>
+    <div class="table-wrap" role="region" aria-label="Users and accounts" tabindex="0">
+    <table>
+      <thead><tr><th>Name and email</th><th>Role</th><th>Account</th><th>Balance</th><th>Status</th><th>Action</th></tr></thead>
+      <tbody>
+      {% for user in customers %}
+        <tr>
+          <td data-label="Name"><strong>{{ user.name }}</strong><small>{{ user.email }}</small></td>
+          <td data-label="Role">{{ user.role|capitalize }}</td>
+          {% if user.number %}
+          <td data-label="Account">{{ user.number }}</td>
+          <td data-label="Balance">{{ user.balance_cents|money }}</td>
+          <td data-label="Status">{{ status(user) }}</td>
+          <td data-label="Action"><form method="post" action="{{ url_for('admin') }}">
+
+            <input type="hidden" name="account_id" value="{{ user.id }}">
+
+            <button class="outline" type="submit" aria-label="{{ 'Unfreeze' if user.frozen else 'Freeze' }} {{ user.name }}">{{ 'Unfreeze' if user.frozen else 'Freeze' }}</button>
+          </form></td>
+          {% else %}<td colspan="4" data-label="Access">Staff access only</td>{% endif %}
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    </div>
+  </section>
+  <section class="panel" id="audit">
+    <div class="split"><h2>Audit log</h2><small>Latest 100 events</small></div>
+    <div class="table-wrap" role="region" aria-label="Audit log" tabindex="0">
+    <table>
+      <thead><tr><th>Time</th><th>Event</th><th>Account identity</th><th>Detail</th></tr></thead>
+      <tbody>
+      {% for row in logs %}
+        <tr>
+          <td data-label="Time">{{ row.created_at|date_label(true) }}</td>
+          <td data-label="Event">{{ row.event }}</td>
+          <td data-label="Identity">{{ row.email or 'Anonymous' }}</td>
+          <td data-label="Detail">{{ row.detail }}</td>
+        </tr>
+      {% else %}<tr><td colspan="4" data-label="Log">No events recorded.</td></tr>{% endfor %}
+      </tbody>
+    </table>
+    </div>
+  </section>
+</div>
+{% endblock %}

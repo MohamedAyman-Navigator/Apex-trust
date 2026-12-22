@@ -1,0 +1,15 @@
+{% extends "auth_layout.html" %}
+{% block title %}Open an account{% endblock %}
+{% block panel %}
+<h1>Open an account</h1>
+<p>Use fictional details for this classroom bank.</p>
+<form class="fields" method="post">
+  <input type="hidden" name="role" value="customer">
+  <label>Full name<input type="text" name="name" autocomplete="name" maxlength="80" required></label>
+  <label>Email address<input type="email" name="email" autocomplete="email" maxlength="254" required></label>
+  <label>Password<input type="password" name="password" autocomplete="new-password" maxlength="128" required></label>
+
+  <button class="btn" type="submit">Create account {{ icon('arrow') }}</button>
+</form>
+<p class="subtle">Already a customer? <a href="{{ url_for('login') }}">Sign in</a></p>
+{% endblock %}
