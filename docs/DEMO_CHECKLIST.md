@@ -12,8 +12,8 @@
 - [ ] Run `.\scripts\setup.ps1` from `E:\Sec`. It preserves existing ledgers. Check the current balances before rehearsing. A clean seed places $12,480.50 in Alice’s account and $8,675.25 in Bob’s.
 - [ ] Use one terminal for `.\scripts\run_baseline.ps1` and a separate private terminal for `.\scripts\run_secure.ps1 -DemoOtpConsole`. Keep the second terminal outside the screen capture.
 - [ ] Use separate browser profiles for HTTP and HTTPS because cookies share a host across ports. Use a third, private profile for staff. Confirm that the HTTPS address is the exact loopback address and review the self-signed certificate against the generated local PEM. Keep normal browser certificate checks enabled.
-- [ ] In a third terminal run `.\.venv\Scripts\pytest.exe tests/test_security_controls.py` and `.\.venv\Scripts\python.exe scripts\check_headers.py`. Retain the genuine output for the recording.
-- [ ] Open the [before](../scans/before/config_check.md) and [after](../scans/after/config_check.md) reports side by side. Open the [15-slide deck](ApexTrust_Bank_Security_Presentation.pptx) and the team’s reviewed evidence files.
+- [ ] In a third terminal run `.\.venv\Scripts\python.exe -m pytest -W error` and `.\.venv\Scripts\python.exe scripts\check_headers.py`. Retain the genuine output for the recording.
+- [ ] Open the redacted [Burp before report](../scans/before/burp_before.html) and [Burp after report](../scans/after/burp_after.html) side by side. Have the [HTTP](../scans/before/config_check.md) and [HTTPS](../scans/after/config_check.md) wire checks and the [15-slide deck](ApexTrust_Bank_Security_Presentation.pptx) ready.
 - [ ] Use only the [fictional test accounts](../README.md). Hide the address bar when it contains a private search term. Pause the recording or mask input during password, OTP and authenticator enrollment steps.
 - [ ] Confirm that Alice and Bob are active. Sign staff into the separate profile in advance if the recording time is tight. Do not execute the firewall references.
 
@@ -27,9 +27,9 @@
 | 1:55–2:45 | Slides 7–9 and HTTPS sign-in | Show the registration policy, return to sign-in and enter the seeded Alice credentials off camera. Show the six-digit challenge without displaying the code. Complete it privately, then show the rotated session policy and account limit in the code. |
 | 2:45–3:35 | Alice’s Overview, Account details, Activity and Support | Read the account number and balance. Search for `Salary`, open Monthly Salary and show its receipt. Submit “Please confirm my statement date.” Show the note history. |
 | 3:35–4:20 | Transfer, receipt and slide 10 | Send `85.00` to Bob’s `1000207316` with memo “Shared travel costs”. Confirm the signed receipt, return to Overview and reconcile Alice’s new balance. |
-| 4:20–5:05 | Staff profile and slide 11 | Show $44,555.75 in total deposits on a clean demo. Freeze Alice’s account, refresh Alice’s transfer page and show the disabled payment. Unfreeze the account. Show the transfer and status events in the audit log. |
-| 5:05–6:05 | Test terminal and slides 12–13 | Show the actual pass count and the ownership, CSRF, payment rollback and lockout test names. Compare HTTP with TLS, 0 of 6 with 6 of 6 headers, and the cookie attributes. Explain why the IP-based lab cannot prove HSTS persistence. |
-| 6:05–6:35 | Slide 14 and section 5 of the report | Show the team’s own redacted before and after lab outputs if available. State any pending reviews plainly. Keep exported tools’ results separate from the local configuration check. |
+| 4:20–5:05 | Staff profile and slide 11 | Show $44,555.75 in total deposits on a clean demo. Freeze Alice’s account, refresh Alice’s transfer page and show the disabled payment. Unfreeze the account. Show the transfer and status events in the audit log. Point out the proposed HTTPS-only rule on port 8443 and explain that the firewall template was never applied. |
+| 5:05–6:05 | Test terminal and slides 12–13 | Show the recorded 116 passes, including 101 banking tests and 15 offline reporting tests. Compare HTTP with TLS 1.3, 0 of 6 with 6 of 6 headers and the cookie flags. In the Burp summaries show 61 findings falling to 3 and 6 High falling to 0. |
+| 6:05–6:35 | Slide 14 and [section 5](PROJECT_DOCUMENTATION.md#section-5--practical-testing-evidence) | Explain the Medium change from logout CSRF to the local certificate. Show the [login placeholder](../scans/after/burp_after.html#2) and [SVG coordinates](../scans/after/burp_after.html#3). Both are false positives. No confirmed application vulnerabilities remain in the reported findings. |
 | 6:35–7:00 | Slide 15 and submission links | “I approve the classroom demonstration. Managed identity, trusted certificates, recovery tests and independent review remain conditions for a public launch.” Sign out of both roles. |
 
 ## Reconciliation card
@@ -49,4 +49,4 @@ Each successful transfer persists. If the demonstration follows a rehearsal, rea
 - [ ] If a browser session idles for 15 minutes, sign in again. Use the automated time-control tests to explain lockout without consuming recording time.
 - [ ] If either listener is unavailable, use the saved configuration reports and clearly identify their capture date. Present completed work only.
 - [ ] Confirm every temporarily frozen account is active, sign out and stop both processes with Ctrl+C. Close the private terminal.
-- [ ] Review the recording for secrets and identifying details. Insert the approved repository, Google Drive recording URL and lab report links into [section 8](PROJECT_DOCUMENTATION.md) and the README. Check the audience’s read permissions.
+- [ ] Review the recording for secrets and identifying details. Add the approved GitHub and Google Drive recording URLs to [section 8](PROJECT_DOCUMENTATION.md) and the README. Check the audience’s read permissions and confirm both redacted Burp reports open locally.

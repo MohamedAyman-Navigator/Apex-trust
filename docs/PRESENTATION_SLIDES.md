@@ -2,7 +2,7 @@
 
 **Executive deck · 15 slides · Company Manager, Digital Banking**
 
-This is my speaking copy and the source for the [PowerPoint deck](ApexTrust_Bank_Security_Presentation.pptx). The figures reflect our 22 December 2026 classroom review. I use the [demo checklist](DEMO_CHECKLIST.md) for timing.
+This is my speaking copy and the source for the [PowerPoint deck](ApexTrust_Bank_Security_Presentation.pptx). The figures reflect our 23 December 2026 review and the configuration checks from 22 December. I use the [demo checklist](DEMO_CHECKLIST.md) for timing.
 
 ## 01. ApexTrust Bank
 
@@ -68,18 +68,18 @@ I classified assets by the harm that loss, alteration or disclosure could cause.
 
 *Access matrix*
 
-Our policy separates customer ownership from staff responsibility.
+Each permission applies to the named asset and action. Only staff can use the admin panel.
 
-| Portal operation | Visitor | Customer | Administrator |
-| --- | --- | --- | --- |
-| Register or sign in | Yes | Already signed in | Already signed in |
-| View accounts and receipts | No | Own only | No |
-| Send money | No | Own active account | No |
-| Read or submit notes | No | Own only | No |
-| View bank totals and freeze accounts | No | No | Yes |
-| Read the audit log | No | No | Yes |
+| Asset | Portal action | Visitor | Customer | Administrator |
+| --- | --- | --- | --- | --- |
+| Accounts | View details and receipts | No | Own only | No |
+| Passwords/Sessions | Register, sign in or sign out | Join or sign in | Sign out | Sign out |
+| Ledger/Database | Search activity or transfer | No | Own account | No |
+| Support Notes | Read or submit a note | No | Own notes | No |
+| Admin Panel | View totals or freeze accounts | No | No | Yes |
+| Audit Logs | Read the latest 100 events | No | No | Yes |
 
-**Manager’s notes** A pending MFA challenge grants only the ability to finish sign-in. The staff screen lists account status, role and balance. It does not let staff initiate customer payments or enter customer receipt pages.
+**Manager’s notes** I mapped the assets to section 3 of our report. Accounts and receipts use A11 and A12. Passwords and sessions use A02 and A03. The ledger uses A04 and A12 through the application, with no direct database access. Notes use A13, the admin panel A05 and audit logs A14. Staff can see balances and freeze or reopen accounts. Only customers can send payments. An MFA challenge grants no banking access.
 
 ## 06. Where could trust break down?
 
@@ -90,13 +90,13 @@ I reviewed how requests, credentials and data cross the bank’s boundaries.
 | Risk | Potential business impact |
 | --- | --- |
 | SQL injection | Request text changes how a database query behaves. |
-| Broken access control | A customer sees someone else’s receipt or gains staff privileges. |
-| Weak authentication | Repeated guesses or a disclosed password undermine identity. |
+| Broken access control | IDOR can expose another customer’s receipt when ownership goes unchecked. |
+| Weak authentication | Brute force can compromise a password when attempts are unlimited. |
 | Unencrypted HTTP | Private banking traffic lacks transport protection. |
 | Cross-site scripting | Untrusted text becomes active content in a browser. |
 | Cross-site request forgery | An unintended action carries an existing session cookie. |
 
-**Manager’s notes** These are conceptual risks. We separate what we identified in code review from any later laboratory findings. I also asked for concurrency and rollback tests because ordinary simultaneous payments can put funds at risk.
+**Manager’s notes** IDOR means insecure direct object reference. Knowing a receipt number must never grant access. I required ownership checks, an account lock after five failed attempts, a separate IP limit and MFA. Our threat model also covers risks that require functional tests, including concurrent payments and rollback.
 
 ## 07. Why I held the first release
 
@@ -113,7 +113,7 @@ The prototype completed ordinary banking tasks but left key decisions to the bro
 
 ![Prototype with the HTTP classroom warning](media/prototype.png)
 
-**Manager’s notes** The navigation and working screens helped us test the concept. My release review also considered role decisions, transport and payment behavior. I kept v1 on loopback with separate synthetic credentials. Jinja already escaped standard HTML in v1.
+**Manager’s notes** I held the prototype after code review. Burp later reported five tentative SQL injection findings across the login, support, search and transfer forms and one cleartext password submission. Jinja already escaped standard HTML in v1. I restricted the prototype to a separate local ledger and fictional credentials.
 
 ## 08. A password starts a challenge
 
@@ -166,65 +166,81 @@ I checked the books after Alice sent Bob $85 for shared travel costs.
 
 *Application and transport controls*
 
-I expect independent checks at the form, database, browser and network boundaries.
+Our application enforces five controls. The sixth is the host policy I propose for deployment.
 
-| Boundary | Implemented control |
+| Boundary | Control or proposed rule |
 | --- | --- |
-| Form submission | Session-bound CSRF tokens on every POST, length limits and type checks |
-| Database | Fixed statements and bound SQLite values for all variable input |
-| HTML output | Explicit Jinja escaping, restrictive CSP and local assets |
-| Session cookie | Secure, HttpOnly, SameSite=Lax and a server-side expiry record |
-| Transport | TLS-only listener on 8443, security headers and no identifying Server field |
+| Form submission | Verify a CSRF token on every POST and check field types and lengths. |
+| Database | Bind all variable values to fixed SQLite statements. |
+| HTML output | Escape displayed text and restrict scripts and framing with CSP. |
+| Session cookie | Apply Secure, HttpOnly and SameSite=Lax to the __Host-apextrust cookie. |
+| Transport | Serve HTTPS on 8443 with six security headers and no Server header. |
+| Host firewall | Allow only loopback HTTPS on TCP 8443 per scripts/firewall_windows.ps1. |
 
-**Manager’s notes** I reviewed proposed default-deny firewall templates for Windows and Linux. They were never applied. The local bind controls network exposure in this exercise. We keep the signing key, the OTP encryption key and the TLS private key outside Git.
+**Manager’s notes** The Windows host firewall template in scripts/firewall_windows.ps1 proposes a default block on inbound traffic and one portal exception for loopback HTTPS on TCP 8443. I reviewed the template without applying it. The running portal binds to 127.0.0.1. I keep the signing key, OTP encryption key and TLS private key outside Git.
 
 ## 12. What the tests established
 
 *Verification*
 
-We tested isolated ledgers, Flask responses and the HTTPS server adapter.
+The full suite covered 101 banking cases and 15 offline reporting cases.
 
 | Test group | Evidence |
 | --- | --- |
-| Identity | Hashing, MFA, replay prevention and lockout timing |
-| Authorization | Role changes, owner-only records and 403 audit events |
-| Payments | Exact cents, duplicate submissions and frozen accounts |
-| Recovery | A failed audit write rolls back both entries and balances. |
-| Concurrency | Of two $8,000 orders against Alice’s balance, only one commits. |
+| Identity and access | MFA, lockout timing, role changes and ownership checks |
+| Request handling | CSRF checks, text limits, escaping and cache headers |
+| Payments | Exact cents, frozen accounts and duplicate submissions |
+| Recovery and concurrency | Rollback restores balances. Only one of two $8,000 orders posts. |
+| Offline reporting | Severity totals, file checks and malformed input |
 
-**Manager’s notes** On 22 December 2026 all 73 cases passed, with no failures or skips. I also checked form tokens, escaping, security headers and session expiry. The pass rate covers these cases only. Independent assurance remains pending.
+**Manager’s notes** On 23 December 2026 all 116 cases passed, with no failures or skips. I counted 101 banking checks and 15 offline reporting tests in the local working tree. Those 15 cases use synthetic inputs and exercise a separate report reader. The Burp counts on the next slide come directly from our HTML exports.
 
-## 13. What changed on the wire?
+## 13. Burp findings fell from 61 to 3
 
 *Before and after*
 
-I compared live sign-in responses and cookie attributes on both loopback listeners.
+Burp Suite Professional v2026.11 reported 6 High issues before hardening and 0 after.
 
-| Observation | Prototype | Hardened portal |
+| Severity | Before | After |
+| --- | ---: | ---: |
+| High | 6 | 0 |
+| Medium | 1 | 1 |
+| Low | 1 | 0 |
+| Informational | 53 | 2 |
+| Total | 61 | 3 |
+
+**Outcome** 0 confirmed application vulnerabilities remain in the reviewed v2 findings.
+
+**Certificate** 1 Medium · Local self-signed TLS certificate for 127.0.0.1
+
+**False positives** 2 false positives · Login placeholder and SVG path coordinates
+
+| Wire check | Before | After |
 | --- | --- | --- |
-| Transport | HTTP on 5000 | Verified TLS 1.3 on 8443 |
-| Required headers | 0 of 6 | 6 of 6 |
-| Server identity | Header present | Header absent |
-| Session cookie | HttpOnly | Secure, HttpOnly, SameSite=Lax |
-| Role cookie | Readable by the browser | Absent |
+| Transport | HTTP on 5000 | TLS 1.3 on 8443 |
+| Headers | 0 of 6, Server present | 6 of 6, Server absent |
+| Session | HttpOnly | Secure, HttpOnly, SameSite=Lax |
+| Role cookie | Readable | Absent |
 
-**Manager’s notes** The local checker trusts only the project certificate and verifies the loopback IP. A self-signed certificate does not establish public trust. Browsers cannot register an IP literal as an HSTS host, even though the response carries the header.
+**Reports** [scans/before/burp_before.html](../scans/before/burp_before.html) · [scans/after/burp_after.html](../scans/after/burp_after.html)
 
-## 14. The evidence register stays open
+**Manager’s notes** I compared scans/before/burp_before.html with scans/after/burp_after.html on 23 December 2026. The raw count fell by 58, or 95.1%. The baseline had five tentative SQL injection findings and a cleartext password submission. The logout CSRF finding disappeared. The new Medium is the expected local certificate trust warning. We confirmed two false positives by matching you@example.com to a login placeholder and the numeric sequence to drawing coordinates in /static/peaks.svg. No confirmed application vulnerabilities remain among these findings. The reports do not establish equivalent authenticated coverage. The separate scans/before/config_check.md and scans/after/config_check.md checks document the TLS negotiation and cookie flags. The later HTTPS response also carries Cache-Control: no-store, max-age=0.
 
-*Governance*
+## 14. Evidence ready for submission
 
-I separate the checks we completed from the independent evidence still due.
+*Governance and evidence register*
+
+The technical records are complete. I still need the team details and submission links.
 
 | Evidence | Status | Accountable owner |
 | --- | --- | --- |
-| Source review and unit tests | Complete | Engineering lead |
-| Local before and after reports | Complete | Platform lead |
-| Burp Suite, ZAP and sqlmap lab records | Pending | Course reviewers |
-| Redaction and evidence sign-off | Pending | Security reviewer |
-| Team details, links and recording | Pending | Company Manager |
+| Source review and automated tests | Complete | Engineering lead |
+| HTTP and HTTPS configuration checks | Complete | Platform lead |
+| Burp Suite Professional · before and after | Complete | Security reviewer |
+| Findings review and report redaction | Complete | Security reviewer |
+| Team details, repository and demo recording | Pending | Company Manager |
 
-**Manager’s notes** I will show only the team’s own approved lab results. Section 5 of the report has paired spaces for before and after evidence. Until a reviewer supplies those records, the entries remain pending. No external scanner is included.
+**Manager’s notes** I retained all 61 baseline and 3 hardened records in the reviewed copies. Section 5 documents the two false positives and the self-signed certificate. Section 8 links to both reports. I will add the team roster, GitHub URL and Google Drive recording link before submission. A separate approval process applies to public banking.
 
 ## 15. My release decision
 
@@ -236,6 +252,6 @@ I approve the supervised classroom demonstration.
 | --- | --- |
 | Identity | Replace demo credentials and establish verified enrollment and recovery. |
 | Operations | Manage keys and trusted certificates. Prove backup restoration and monitoring. |
-| Assurance | Resolve review findings and obtain formal approval. |
+| Assurance | Verify authenticated workflows independently and obtain formal approval. |
 
-**Manager’s notes** We can now demonstrate a customer payment, bank-wide reconciliation and an auditable access decision. I will keep real customer data and deposits out of this environment until the outstanding operational and assurance requirements are met.
+**Manager’s notes** I approve the classroom demonstration. Our two Burp reports and the automated tests support that decision within their scope. I require independent review of staff and customer workflows, managed credentials, a trusted certificate and proven recovery before the bank handles real deposits.

@@ -1,13 +1,16 @@
 """Build the 15-slide management deck from docs/PRESENTATION_SLIDES.md and local screenshots."""
 
 import re
+from collections import Counter
 from dataclasses import dataclass
+from itertools import combinations
 from pathlib import Path
 from zipfile import ZipFile
 
+from lxml import html
 from pptx import Presentation
 from pptx.dml.color import RGBColor
-from pptx.enum.shapes import MSO_CONNECTOR, MSO_SHAPE
+from pptx.enum.shapes import MSO_CONNECTOR, MSO_SHAPE, MSO_SHAPE_TYPE
 from pptx.enum.text import MSO_ANCHOR, MSO_AUTO_SIZE, PP_ALIGN
 from pptx.oxml.xmlchemy import OxmlElement
 from pptx.util import Inches, Pt
@@ -31,10 +34,15 @@ class Brief:
     title: str
     section: str
     lead: str
-    table: list[list[str]]
+    tables: list[list[list[str]]]
+    fields: dict[str, str]
     notes: str
     picture: str = ""
     alt: str = ""
+
+    @property
+    def table(self):
+        return self.tables[0]
 
     @property
     def rows(self):
@@ -46,33 +54,61 @@ def read_briefs():
     groups = re.split(r"(?m)^## (\d\d)\. (.+)$", SOURCE.read_text(encoding="utf-8"))[1:]
     for pos in range(0, len(groups), 3):
         count, title, text = groups[pos : pos + 3]
-        lines = [line.strip() for line in text.strip().splitlines() if line.strip()]
-        section = lines[0].strip("*")
-        lead = lines[1]
-        table = [
-            [field.strip() for field in line[1:-1].split("|")]
-            for line in lines
-            if line.startswith("|") and not line.startswith("| ---")
-        ]
-        note = next(line for line in lines if line.startswith("**Manager’s notes** "))
+        lines = [line.strip() for line in text.splitlines() if line.strip()]
+        fields = dict(re.findall(r"(?m)^\*\*(.+?)\*\* (.+)$", text))
+        tables = []
+        for block in re.findall(r"(?m)(?:^\|.*\|[ \t]*(?:\n|$))+", text):
+            data = [
+                [field.strip() for field in line[1:-1].split("|")]
+                for line in block.strip().splitlines()
+                if not line.startswith("| ---")
+            ]
+            if len(data) < 2 or any(len(row) != len(data[0]) for row in data):
+                raise ValueError(f"Invalid Markdown table on slide {count}")
+            tables.append(data)
+        if len(tables) != (2 if int(count) == 13 else 1):
+            raise ValueError(f"Unexpected number of tables on slide {count}")
         image = re.search(r"!\[([^\]]+)\]\((media/[a-z]+\.png)\)", text)
-        if not table or any(len(row) != len(table[0]) for row in table):
-            raise ValueError(f"Invalid Markdown table on slide {count}")
         briefs.append(
             Brief(
-                int(count),
-                title,
-                section,
-                lead,
-                table,
-                note.split("** ", 1)[1],
-                image[2] if image else "",
-                image[1] if image else "",
+                number=int(count),
+                title=title,
+                section=lines[0].strip("*"),
+                lead=lines[1],
+                tables=tables,
+                fields=fields,
+                notes=fields["Manager’s notes"],
+                picture=image[2] if image else "",
+                alt=image[1] if image else "",
             )
         )
     if [b.number for b in briefs] != list(range(1, 16)):
         raise ValueError("Expected the 15 consecutive numbered sections in the slide source.")
     return briefs
+
+
+def check_burp_counts(brief):
+    """Check the Markdown totals against individual records in the two local HTML files."""
+    paths = ["scans/before/burp_before.html", "scans/after/burp_after.html"]
+    if re.findall(r"\[([^]]+)\]\(", brief.fields["Reports"]) != paths:
+        raise ValueError("Slide 13 must cite both Burp reports.")
+    levels = ["High", "Medium", "Low", "Informational", "Total"]
+    if [row[0] for row in brief.rows] != levels:
+        raise ValueError("Slide 13 must contain the four Burp severities and total.")
+    for column, relative in enumerate(paths, 1):
+        report = html.fromstring(
+            (DOCS.parent / relative).read_bytes(), parser=html.HTMLParser(no_network=True)
+        )
+        issues = report.xpath('//table[@class="summary_table"]')
+        ratings = Counter(
+            issue.xpath("(.//tr)[1]/td[last()]")[0].text_content().strip() for issue in issues
+        )
+        actual = [ratings[key] for key in ("High", "Medium", "Low", "Information")]
+        if sum(actual) != len(issues) or not issues:
+            raise ValueError(f"Unexpected Burp report format in {relative}")
+        if actual + [len(issues)] != [int(row[column]) for row in brief.rows]:
+            raise ValueError(f"Slide 13 and {relative} disagree. Review the findings.")
+    return paths
 
 
 def color(value):
@@ -322,7 +358,7 @@ def login_path(slide, b):
     label(slide, 8.76, 2.50, 3.46, 0.36, "FAILURE LIMITS", 12, MINT, True)
     for i, (count, tag) in enumerate([("5", "per account"), ("15", "per IP address")]):
         y = 3.01 + i * 1.14
-        label(slide, 8.73, y, 1.15, 0.86, count, 43, WHITE, face=SERIF)
+        label(slide, 8.73, y, 1.02, 0.86, count, 43, WHITE, face=SERIF)
         label(slide, 9.80, y + 0.16, 2.61, 0.68, tag, 16, BODY)
         line(slide, 8.76, y + 1.02, 12.26, y + 1.02)
     label(slide, 8.76, 5.50, 3.52, 0.35, "15-minute block", 18, GOLD, True)
@@ -330,20 +366,67 @@ def login_path(slide, b):
 
 
 def proof(slide, b):
-    record = re.search(r"all (\d+) cases passed, with no failures or skips", b.notes)
+    record = re.search(
+        r"On (\d{1,2} [A-Za-z]+ \d{4}) all (\d+) cases passed, with no failures or skips", b.notes
+    )
     if not record:
-        raise ValueError("Confirm the recorded test result in the notes for slide 12.")
-    count = record.group(1)
+        raise ValueError("Confirm the recorded test date and result in the notes for slide 12.")
+    date, count = record.groups()
     label(slide, LEFT, 2.45, 4.28, 1.15, f"{count} / {count}", 52, MINT, face=SERIF, wrap=False)
     label(slide, LEFT, 3.66, 3.92, 0.54, "automated cases passed", 17.5, WHITE, True)
     line(slide, LEFT, 4.56, 4.43, 4.56)
     label(slide, LEFT, 4.83, 3.85, 0.45, "0 failed      0 skipped", 16, WHITE, True)
-    label(slide, LEFT, 5.55, 3.78, 1.08, "Local pytest run\n22 December 2026", 15.5, SUBTLE)
+    label(slide, LEFT, 5.55, 3.78, 1.08, f"Local pytest run\n{date}", 15.5, SUBTLE)
     line(slide, 4.85, 2.42, 4.85, 6.58, RULE, 1.2)
     for i, (test, result) in enumerate(b.rows):
         y = 2.25 + 0.89 * i
-        label(slide, 5.22, y, 7.4, 0.34, test, 15.3, MINT, True)
+        label(slide, 5.22, y, 7.4, 0.32, test, 15.3, MINT, True)
         label(slide, 5.22, y + 0.32, 7.42, 0.5, result, 14.5, BODY, top=True)
+
+
+def comparison(slide, b):
+    """Keep scanner counts, analyst decisions and separate wire observations distinct."""
+    reports = check_burp_counts(b)
+    summary = table(
+        slide, b.table, [0.50, 0.25, 0.25], y=2.25, w=4.96, h=3.87,
+        size=15.5, numeric=True, highlight=True,
+    )
+    for row, col, shade in [(1, 1, GOLD), (1, 2, MINT), (5, 2, MINT)]:
+        p = summary.table.cell(row, col).text_frame.paragraphs[0]
+        p.font.color.rgb = color(shade)
+        p.font.bold = True
+
+    x = 6.04
+    w = RIGHT - x
+    count, caption = b.fields["Outcome"].split(" ", 1)
+    label(slide, x, 2.08, 0.66, 0.92, count, 49, MINT, face=SERIF, wrap=False)
+    label(slide, x + 0.81, 2.15, w - 0.81, 0.80, caption, 17.5, WHITE, True)
+    label(slide, x, 3.05, w, 0.36, b.fields["Certificate"], 14.2, GOLD, wrap=False)
+    label(slide, x, 3.47, w, 0.36, b.fields["False positives"], 14.2, BODY, wrap=False)
+    line(slide, x, 3.99, RIGHT, 3.99)
+    label(slide, x, 4.05, w, 0.30, "WIRE CHECKS     /     BEFORE  →  AFTER", 11.5, MINT, True)
+    for i, (name, before, after) in enumerate(b.tables[1][1:]):
+        y = 4.42 + i * 0.44
+        label(slide, x, y, 1.29, 0.35, name, 13.8, WHITE, True, wrap=False)
+        label(slide, x + 1.39, y, w - 1.39, 0.35, f"{before}  →  {after}", 13.8, BODY, wrap=False)
+
+    line(slide, LEFT, 6.33, RIGHT, 6.33)
+    for start, tag, path in [(LEFT, "BEFORE", reports[0]), (x, "AFTER", reports[1])]:
+        label(slide, start, 6.45, 0.88, 0.30, tag, 11, MINT, True)
+        label(slide, start + 0.93, 6.42, 4.39, 0.36, path, 13.5, SUBTLE, wrap=False)
+
+
+def request_controls(slide, b):
+    for i, (boundary, control) in enumerate(b.rows):
+        y = 2.19 + 0.75 * i
+        proposed = i == len(b.rows) - 1
+        line(slide, LEFT, y, RIGHT, y)
+        label(slide, LEFT + 0.03, y + 0.10, 0.48, 0.54, f"{i + 1:02}", 14, MINT, True)
+        label(
+            slide, LEFT + 0.68, y + 0.10, 2.58, 0.54, boundary,
+            16, GOLD if proposed else WHITE, True,
+        )
+        label(slide, 4.06, y + 0.05, 8.53, 0.64, control, 15, BODY)
 
 
 def final_decision(slide, b):
@@ -377,7 +460,7 @@ def render(slide, b):
     elif n == 4:
         table(slide, b.table, [0.15, 0.37, 0.48], h=4.35)
     elif n == 5:
-        table(slide, b.table, [0.35, 0.13, 0.26, 0.26], h=4.36, size=15)
+        table(slide, b.table, [0.21, 0.295, 0.16, 0.16, 0.175], h=4.36, size=14.3)
     elif n == 6:
         list_rows(slide, b.rows[:3], LEFT, 2.34, 5.63, 1.44, body=15.2, title=17)
         line(slide, 6.66, 2.37, 6.66, 6.5, RULE)
@@ -429,31 +512,32 @@ def render(slide, b):
         )
         screenshot(slide, b, 10.29, 2.10, 2.16)
     elif n == 11:
-        for i, (boundary, control) in enumerate(b.rows):
-            y = 2.28 + 0.87 * i
-            line(slide, LEFT, y, RIGHT, y)
-            label(slide, LEFT + 0.03, y + 0.11, 0.48, 0.57, f"{i + 1:02}", 14, MINT, True)
-            label(slide, LEFT + 0.68, y + 0.11, 2.58, 0.57, boundary, 16, WHITE, True)
-            label(slide, 4.06, y + 0.08, 8.53, 0.65, control, 15.1, BODY)
+        request_controls(slide, b)
     elif n == 12:
         proof(slide, b)
     elif n == 13:
-        table(slide, b.table, [0.30, 0.28, 0.42], h=3.77, size=15.4)
-        label(
-            slide,
-            LEFT,
-            6.31,
-            FULL,
-            0.37,
-            "Local observations    /    scans/before/config_check.md    and    scans/after/config_check.md",
-            13,
-            SUBTLE,
-        )
+        comparison(slide, b)
     elif n == 14:
-        table(slide, b.table, [0.48, 0.20, 0.32], h=4.23, size=15.4)
+        table(slide, b.table, [0.53, 0.17, 0.30], h=4.23, size=15.4)
     elif n == 15:
         final_decision(slide, b)
     footer(slide, n)
+
+
+def check_content_bounds(slide, number):
+    """Check text, tables and screenshots. Decorative shapes intentionally form layers."""
+    content = [
+        item for item in slide.shapes
+        if item.has_table or item.shape_type == MSO_SHAPE_TYPE.PICTURE
+        or (item.has_text_frame and item.text.strip())
+    ]
+    for first, second in combinations(content, 2):
+        width = min(first.left + first.width, second.left + second.width) - max(first.left, second.left)
+        height = min(first.top + first.height, second.top + second.height) - max(first.top, second.top)
+        if min(width, height) > Pt(0.25):
+            raise RuntimeError(
+                f"Overlapping content on slide {number}: {first.name!r} and {second.name!r}"
+            )
 
 
 def verify(path, briefs):
@@ -470,6 +554,7 @@ def verify(path, briefs):
             shape.has_text_frame and shape.text.lower() == b.title.lower() for shape in slide.shapes
         ):
             raise RuntimeError(f"Missing title on slide {b.number}")
+        check_content_bounds(slide, b.number)
         for obj in slide.shapes:
             if (
                 obj.left < 0
@@ -487,14 +572,14 @@ def main():
     deck.core_properties.title = "ApexTrust Bank — Online Banking Portal"
     deck.core_properties.author = "Company Manager, ApexTrust Bank"
     deck.core_properties.subject = "Pre-launch software security review"
-    deck.core_properties.keywords = "Flask, SQLite, OWASP, classroom banking"
+    deck.core_properties.keywords = "Burp Suite Professional v2026.11, Flask, SQLite, classroom banking"
     for brief in briefs:
         render(deck.slides.add_slide(deck.slide_layouts[6]), brief)
     draft = OUTPUT.with_suffix(".tmp")
     deck.save(draft)
     verify(draft, briefs)
     draft.replace(OUTPUT)
-    print(f"Built and reopened {OUTPUT.name} | 15 slides | 15 speaker notes | bounds checked")
+    print(f"Built and reopened {OUTPUT.name} | 15 slides | 15 speaker notes | Burp counts, bounds and content overlap checked")
 
 
 if __name__ == "__main__":

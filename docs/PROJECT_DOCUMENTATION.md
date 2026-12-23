@@ -7,7 +7,7 @@
 | Accountable sponsor | Company Manager, ApexTrust Bank |
 | Sector and service | Finance → Retail banking → Online Banking Portal |
 | Setting | Fictional bank · Windows classroom · Synthetic USD accounts |
-| Evidence checkpoint | 22 December 2026 |
+| Evidence checkpoint | 23 December 2026 · Burp Suite Professional v2026.11 |
 | Decision | Approve a supervised local demonstration. Public launch remains on hold. |
 | Course / section / instructor | [COURSE] · [SECTION] · [INSTRUCTOR] |
 | Team and submission date | [TEAM NAME] · [SUBMISSION DATE] |
@@ -26,7 +26,9 @@ For a six-person team I assign the final row’s responsibilities to the manager
 
 ### My decision
 
-I asked the team to prove three things before I put the portal in front of a customer. A login must establish who is present. A receipt must belong to that person. An interrupted payment must leave our books balanced. The hardened build passed all [**73 automated cases**](TEST_RESULTS.md), including a simultaneous payment test and a forced rollback. Its live HTTPS response carried all six required security headers. I have reserved the manual lab evidence for the students who will conduct and sign off on that work.
+I approve the supervised classroom demonstration. Burp Suite Professional reported **61 issues before hardening and 3 after**. High findings fell from **6 to 0**. The remaining results are one expected local certificate trust warning and two confirmed false positives. [Section 5](#section-5--practical-testing-evidence) records the evidence and the limits of that conclusion.
+
+Our [116 automated cases](TEST_RESULTS.md) passed. They include ownership checks, a race between simultaneous transfers and a forced rollback. The HTTPS sign-in response carried all six required security headers.
 
 The public release decision remains separate. The accounts, keys and workstation are teaching resources. Real deposits would require managed identities and keys, operational resilience, incident response, independent review and formal approval.
 
@@ -94,10 +96,10 @@ See the [prototype schema](../v1-baseline/schema.sql) and [hardened schema](../v
 | `users` | Unique case-insensitive email, name, role, password hash, encrypted OTP secret, last accepted TOTP step | One identity per email. Only customer and admin roles are valid. |
 | `accounts` | Unique `user_id → users.id` and unique ten-digit number, balance, frozen flag | At most one account per user. Balances stay between 0 and 999,999,999,999 cents. |
 | `transactions` | Many rows per `account_id → accounts.id`, signed amount, description, counterparty, optional transfer reference | Every posted transfer has a debit and matching credit with the same reference. The pair of account and reference is unique. |
-| `support_notes` | Many rows per `user_id → users.id`, body, time | Only the author can read or append their notes. Body length is 1–1,000 characters. |
+| `support_notes` | Many rows per `user_id → users.id`, body, time | Only the author can read or append their notes. New notes must contain 1–500 characters on one line. Older notes remain readable. |
 | `audit_logs` | Nullable user reference, event, detail, IP and time | A missing actor is possible before authentication. Business notes and secrets stay out of event details. |
 | `login_attempts` (v2) | User when known, keyed email tag, peer IP, factor, time, cleared flag and lock expiry times | Independent account and IP counters. Successful MFA clears only the account’s failure count. |
-| `auth_sessions` (v2) | Digest primary key, `user_id → users.id`, stage, issue time, last activity | A pending challenge cannot act as an authenticated session. Revocation deletes the server record. |
+| `auth_sessions` (v2) | Digest primary key, `user_id → users.id`, stage, issue time, last activity | An MFA challenge grants no authenticated banking access. Revocation deletes the server record. |
 
 The v1 users table stores a raw password, and its transactions and audit rows carry fewer fields. The v2 schema uses strict tables, foreign keys, uniqueness and range checks. In a transfer our team takes a SQLite write lock before reading the two accounts. Both balances, both postings and the audit event commit together. A failure rolls back the entire operation.
 
@@ -132,7 +134,7 @@ The matrix describes **v2**. A dash means no permission. The challenge is a temp
 | A06, A08 | `GET /` and `GET /static/<path:filename>` | Public content | Public content | Public content |
 | A01, A02 | `GET, POST /register` | Create customer and see own setup key once | Redirect to overview | Redirect to overview |
 | A01, A02, A14 | `GET, POST /login` | Submit credentials | Redirect to overview | Redirect to overview |
-| A02, A03, A14 | `GET, POST /mfa` | Pending challenge only | Redirect to overview | Redirect to overview |
+| A02, A03, A14 | `GET, POST /mfa` | MFA challenge only | Redirect to overview | Redirect to overview |
 | A03 | `POST /logout` | — | Revoke own session | Revoke own session |
 | A11, A12 | `GET /dashboard` | — | Own account and last five entries | — |
 | A11, A12 | `GET /account/<int:account_id>` | — | Own details and ledger | — |
@@ -152,7 +154,7 @@ An application administrator is a business user. That account does not grant ope
 
 ## Section 4 — Risk & Threat Model
 
-I reviewed the portal with three possible sources of harm in mind. A visitor may submit information the bank cannot trust. A signed-in customer may request a record outside their authority. A staff member or workstation operator may make a mistake with powerful controls or private files. Concurrent legitimate activity can also harm the ledger. We classify these as design risks from source review, pending independent laboratory evidence.
+I reviewed the portal with three possible sources of harm in mind. A visitor may submit information the bank cannot trust. A signed-in customer may request a record outside their authority. A staff member or workstation operator may make a mistake with powerful controls or private files. Concurrent legitimate activity can also harm the ledger. The matrix below records design risks. Section 5 identifies which findings appeared in the two Burp reports.
 
 | Risk | Assets | Trust boundary and potential harm | Priority before review |
 | --- | --- | --- | --- |
@@ -168,51 +170,84 @@ I reviewed the portal with three possible sources of harm in mind. A visitor may
 
 The risks overlap. A secure channel cannot establish ownership of a receipt. An ownership check cannot keep a payment balanced after a write failure. I require separate evidence for identity, authorization, request integrity and bookkeeping.
 
-## Section 5 — Practical Testing Evidence (Lab Placeholders)
+## Section 5 — Practical Testing Evidence
 
-### 5.1 Evidence already available
+### 5.1 Completed Burp Suite Professional v2026.11 scans
 
-| Checkpoint | Evidence and scope | Result |
+On **23 December 2026**, I compared the team’s two reports for the local portal. The [before export](../scans/before/burp_before.html) covers `http://127.0.0.1:5000` and was generated at 13:45:24 EET. The [after export](../scans/after/burp_after.html) covers `https://127.0.0.1:8443` and was generated at 13:48:44 EET. Both identify scanner version `v2026.11`. Each row below counts the individual issues in Burp’s severity summary before the team’s review.
+
+| Burp severity | Before · v1 | After · v2 | What changed |
+| --- | ---: | ---: | --- |
+| High | 6 | 0 | Five SQL injection findings and one cleartext password submission no longer appear. |
+| Medium | 1 | 1 | Logout CSRF disappeared. A separate local certificate trust finding appears on v2. |
+| Low | 1 | 0 | The unencrypted communications finding disappeared. |
+| Informational | 53 | 2 | Review traced both remaining matches to static content. |
+| **Total** | **61** | **3** | **58 fewer reported issues, a 95.1% reduction in count.** |
+
+**Review conclusion.** Of the three v2 findings, one concerns the lab certificate and two are confirmed false positives. **0 confirmed application vulnerabilities remain among the reported findings.** I retain all three in the scanner totals. The exports do not establish identical authenticated coverage across the two builds. They cannot rule out defects in untested routes, roles or workflows.
+
+### 5.2 Before findings and confidence
+
+| Burp record | Severity and count | Evidence from the HTTP prototype |
 | --- | --- | --- |
-| Source review | [Initial review](INITIAL_REVIEW.md), v1 handlers and v2 modules | Design differences identified and mapped in sections 6 and 7 |
-| Automated verification | [Flask and SQLite tests](../tests/test_security_controls.py) using temporary databases, a controllable policy clock and real Argon2id and TOTP functions | [**73 passed, 0 failed, 0 skipped**](TEST_RESULTS.md) with warnings treated as errors |
-| Live response configuration | [Prototype](../scans/before/config_check.md) and [hardened](../scans/after/config_check.md) reports | HTTP and 0 of 6 requested headers, then verified TLS 1.3 and 6 of 6 |
-| Visual and workflow review | [Prototype](media/prototype.png), [welcome](media/welcome.png), [overview](media/dashboard.png), [receipt](media/receipt.png), [administration](media/admin.png) | Customer and staff workflows completed in local Edge using a disposable ledger. The mobile admin view keeps actions visible. |
+| [1.1–1.5 · SQL injection](../scans/before/burp_before.html#1) | High · 5 | Burp flagged `/login` twice (`email` and `password`), `/support` (`body`), `/transactions/search` (`q`) and `/transfer` (`recipient`). All five have **Tentative** confidence. Source review found SQL built from request strings. |
+| [2 · Cleartext submission of password](../scans/before/burp_before.html#2) | High · 1 | The `/login` form submitted a password over HTTP. Burp assigned **Certain** confidence. |
+| [3.1 · Cross-site request forgery](../scans/before/burp_before.html#3.1) | Medium · 1 | Burp flagged the authenticated `/logout` action with **Tentative** confidence. |
+| [4 · Unencrypted communications](../scans/before/burp_before.html#4) | Low · 1 | The listener at port 5000 used HTTP. |
+| [8 · Frameable responses](../scans/before/burp_before.html#8) | Informational · 9 | Potential clickjacking on the home, sign-in, dashboard, transfer and search pages, two account pages and two receipts. |
+| [7 · Cookie attributes](../scans/before/burp_before.html#7) | Informational · 1 | The prototype issued a `role` cookie without `HttpOnly`. |
+| [5 · Stored input](../scans/before/burp_before.html#5) and [6 · reflected input](../scans/before/burp_before.html#6) | Informational · 3 | One stored and two reflected input observations. The observations alone do not demonstrate browser script execution. |
+| [3.2–3.3 · Unauthenticated CSRF](../scans/before/burp_before.html#3.2) | Informational · 2 | Separate unauthenticated observations at `/login` and `/support`. |
+| [9 · Backup file](../scans/before/burp_before.html#9) | Informational · 36 | Route heuristics on numbered account and receipt paths. The report does not establish that 36 backup files existed. |
+| [10 · Email](../scans/before/burp_before.html#10) and [11 · card number](../scans/before/burp_before.html#11) | Informational · 2 | The sign-in placeholder and SVG coordinate matches also appear in the second report. |
 
-The test pass rate is a proportion of executed cases. It does not measure source line coverage, the probability of a breach or compliance with every OWASP recommendation. The screenshots show ordinary product use. The live configuration checker makes fixed loopback requests, reads headers and omits cookie values.
+The informational subtotal reconciles to **9 + 1 + 3 + 2 + 36 + 2 = 53**. Severity describes the reported impact. I retain Burp’s confidence ratings so the panel can distinguish a tentative observation from a demonstrated outcome.
 
-### 5.2 Team evidence register
+### 5.3 After findings and management decisions
 
-I reserve the following spaces for authorized work on our own isolated teaching instances. Leave unperformed items marked **Pending**. Record scope, tool version, date, reviewer, build revision and assumptions for each submission. Redact passwords, TOTP codes, enrollment secrets, private keys, actual cookie values and any personal data before approval. Limit sharing to the course audience.
+| Burp record | Evidence checked | Decision and owner |
+| --- | --- | --- |
+| [1 · TLS certificate](../scans/after/burp_after.html#1) · Medium | Burp reports an untrusted certificate. Both the subject and issuer identify `127.0.0.1`. The project certificate verifies against its own public key. | **Expected local configuration.** I accept the self-signed certificate for this supervised lab only. The platform lead must deploy a trusted, renewable certificate before public use. |
+| [2 · Email addresses disclosed](../scans/after/burp_after.html#2) · Informational | The highlighted `you@example.com` is the literal placeholder in the email field of [the sign-in template](../v2-secure/templates/login.html). | **Confirmed false positive.** This is example text. No customer email was disclosed by this match. |
+| [3 · Credit card numbers disclosed](../scans/after/burp_after.html#3) · Informational | The highlighted sequence is part of the `d` drawing coordinates of the `pine` path in [`/static/peaks.svg`](../v2-secure/static/peaks.svg). | **Confirmed false positive.** The digits draw the illustration. They carry no payment-card data. |
 
-| ID | Review tool and intended evidence | Before · v1 | After · v2 | Owner and status |
-| --- | --- | --- | --- | --- |
-| L1 | Burp Suite · approved request and response metadata | [INSERT SCREENSHOT / LAB OUTPUT] | [INSERT SCREENSHOT / LAB OUTPUT] | [NAME] · Pending |
-| L2 | OWASP ZAP · approved report summary and analyst disposition | [INSERT SCREENSHOT / LAB OUTPUT] | [INSERT SCREENSHOT / LAB OUTPUT] | [NAME] · Pending |
-| L3 | `sqlmap` · instructor-approved data-access assessment summary | [INSERT SCREENSHOT / LAB OUTPUT] | [INSERT SCREENSHOT / LAB OUTPUT] | [NAME] · Pending |
-| L4 | Manual role and account ownership review | [INSERT SCREENSHOT / LAB OUTPUT] | [INSERT SCREENSHOT / LAB OUTPUT] | [NAME] · Pending |
-| L5 | Payment integrity, session and audit observations | [INSERT SCREENSHOT / LAB OUTPUT] | [INSERT SCREENSHOT / LAB OUTPUT] | [NAME] · Pending |
+Burp’s raw summary lists two Informational issues and zero entries in its False Positive row. The two dispositions above reflect our subsequent review. Reclassifying them in the raw table would obscure what the tool actually reported.
 
-For every entry the reviewer completes this record.
+### 5.4 Hardened response evidence
 
-| Evidence field | Team entry |
+I checked the HTTP/2 responses to [`GET /login`](../scans/after/burp_after.html#2) and [`GET /static/peaks.svg`](../scans/after/burp_after.html#3) in `burp_after.html`. Both carried the six required security headers and the additional response policies below. The login response also set the session cookie.
+
+| Response field | Observed value or status |
 | --- | --- |
-| Review ID, scope and ticket | [ID / APPROVED LOCAL SCOPE / REFERENCE] |
-| Tool version, date and build | [VERSION / UTC DATE / GIT REVISION] |
-| Expected safeguard and business consequence | [CONTROL / IMPACT] |
-| Observations and interpretation | [INSERT SCREENSHOT / LAB OUTPUT] |
-| Sanitized evidence path | [BEFORE FILE] · [AFTER FILE] |
-| Residual concern, owner and target date | [ASSESSMENT / NAME / DATE] |
-| Reviewer and sign-off | [NAME / DECISION / DATE] |
+| `Strict-Transport-Security` | `max-age=31536000` |
+| `Content-Security-Policy` | `default-src 'none'; style-src 'self'; img-src 'self'; font-src 'self'; script-src 'none'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; connect-src 'none'` |
+| `X-Content-Type-Options` | `nosniff` |
+| `X-Frame-Options` | `DENY` |
+| `Referrer-Policy` | `no-referrer` |
+| `Permissions-Policy` | `camera=(), microphone=(), geolocation=(), payment=(), usb=()` |
+| `Cache-Control` and `Pragma` | `Cache-Control: no-store, max-age=0` and `Pragma: no-cache` |
+| `Cross-Origin-Opener-Policy` (COOP) | `same-origin` |
+| `Cross-Origin-Resource-Policy` (CORP) | `same-origin` |
+| `Set-Cookie` on `/login` | `__Host-apextrust=[REDACTED]; Secure; HttpOnly; Path=/; SameSite=Lax`. No `Domain` attribute or separate `role` cookie. |
+| `Server` | Absent from both responses. |
 
-We retain approved exports under [before](../scans/before/) and [after](../scans/after/). See the [handling instructions](../scans/README.md). No third-party lab result has been claimed.
+### 5.5 Evidence register
+
+| Evidence | Status | Scope and record |
+| --- | --- | --- |
+| Burp Suite Professional · before and after | **Complete** | [61 findings](../scans/before/burp_before.html) and [3 findings](../scans/after/burp_after.html). The shared HTML copies retain paths, severity, confidence, selected headers and the two static excerpts. [Handling record](../scans/README.md). |
+| Local configuration checks · 22 December | **Complete** | [HTTP](../scans/before/config_check.md) and [HTTPS](../scans/after/config_check.md). The checker negotiated TLS 1.3 with the local PEM. The newer Burp capture also records `max-age=0`. |
+| Automated checks · 23 December | **Complete** | [116 passed, 0 failed, 0 skipped](TEST_RESULTS.md). The local suite included 101 banking checks and 15 tests of offline report handling. |
+| Code and workflow review | **Complete** | [Initial review](INITIAL_REVIEW.md), [customer overview](media/dashboard.png), [receipt](media/receipt.png) and [administration](media/admin.png). Tests cover roles, ownership, MFA, payments and audit behavior separately. |
 
 ## Section 6 — Before & After Security Comparison
 
-The rows labelled **Observed** come from the two live configuration reports. The other rows describe source review and local tests. I ask the team to preserve this distinction in the recording.
+I compare the reported findings, live response checks and application behavior separately. The rows marked **Observed** come from the two configuration checks and the response excerpts in section 5.
 
 | Decision | v1 baseline | v2 hardened |
 | --- | --- | --- |
+| Burp Suite Professional v2026.11 | [61 total · 6 High, 1 Medium, 1 Low, 53 Informational](../scans/before/burp_before.html) | [3 total · 0 High, 1 Medium, 0 Low, 2 Informational](../scans/after/burp_after.html) |
+| Review of residual findings | The cleartext password submission and SQL construction blocked release. | The local certificate is a deployment condition. The two static matches are false positives. No confirmed application vulnerability remains in the reviewed findings. |
 | Transport · Observed | HTTP on port 5000 | TLS 1.3 negotiated on port 8443. Local certificate and IP verified against the project PEM. |
 | Response metadata · Observed | 0 of 6 required security headers, Server present | 6 of 6 present, Server absent |
 | Session cookie · Observed | `session` has HttpOnly by Flask default, Secure off, SameSite unset | `__Host-apextrust` has Secure, HttpOnly, SameSite=Lax and path `/` |
@@ -224,11 +259,11 @@ The rows labelled **Observed** come from the two live configuration reports. The
 | Registration and roles | Role supplied by form. Admin handler checks only sign-in. | Public registration always creates a customer. Administrator permissions come from SQLite. |
 | Accounts and receipts | Direct record lookup for a signed-in user | Match ID and owner in the same query. Missing or unauthorized records return HTTP 403. |
 | Payments | Basic amount parsing and form-supplied payer, limited business checks | Server-selected payer, exact cents, both accounts active, sufficient funds, unique signed reference and atomic posting |
-| Form and output controls | No CSRF tokens. Default Jinja HTML escaping. | Every POST validates a session token. Explicit escaping, bounded input, restrictive CSP and no unsafe template filter. |
+| Form and output controls | No CSRF tokens. Default Jinja HTML escaping. | Every POST validates a session token. Name, memo, note and search fields reject markup and control characters. Templates escape output and CSP restricts scripts. |
 | Audit history | Seed, transfer and status events | Authentication events, failed factors, limits, access denials, payments, freezes, expiry and logout |
-| Local reports | [Before configuration](../scans/before/config_check.md) · [TEAM REPORT FILE] | [After configuration](../scans/after/config_check.md) · [TEAM REPORT FILE] |
+| Local reports | [Before configuration](../scans/before/config_check.md) · [Burp before](../scans/before/burp_before.html) | [After configuration](../scans/after/config_check.md) · [Burp after](../scans/after/burp_after.html) |
 
-The six observed headers are Strict-Transport-Security, Content-Security-Policy, X-Content-Type-Options, X-Frame-Options, Referrer-Policy and Permissions-Policy. The hardened application also emits `Cache-Control: no-store`, same-origin opener and resource policies. Its CSP restricts scripts, objects and framing and confines forms, styles and images to their intended sources.
+I checked the six baseline headers separately from the additional cache and cross-origin policies. Section 5.4 lists the exact values in the later HTTPS capture.
 
 **Transport limitation.** An IP address cannot become an HSTS host according to [MDN’s HSTS reference](https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Strict-Transport-Security). The header is visible in the lab. The actual local channel depends on the TLS-only listener and certificate verification. A self-signed leaf is not publicly trusted. For public deployment I require a controlled DNS name and a trusted, renewable certificate.
 
@@ -247,12 +282,12 @@ Paths in this table are relative to [v2-secure](../v2-secure/), except for expli
 | A05 · Admin panel | R2, R6 | Restrict access and recheck privilege at the write boundary | `bank/portal.py → admin`, `admin_only` and `bank/security.py → recheck`. Explicit status actions avoid toggling a stale state. |
 | A06 · Endpoints | R1, R4, R5, R6 | Verify host and HTTPS, bound request bodies, check field types and use CSRF | `bank/__init__.py → create_app` sets 16 KiB body limit. `bank/security.py → validate_request, harden` and route-level validators handle the rest. |
 | A07 · Server | R4, R8 | Restrict listener, suppress identifying server metadata and review firewall rules | `app.py → server_config, asgi_app` and the two reference templates described below |
-| A08 · Source | R5, R8 | Review changes, pin dependencies, escape HTML and check SQL construction | [requirements.txt](../requirements.txt), `bank/security.py → install` and `test_bound_sql_and_escaped_templates_by_construction` |
+| A08 · Source | R5, R8 | Review changes, pin dependencies, escape HTML and check SQL construction | [requirements.txt](../requirements.txt), `bank/security.py → install` and `test_bound_sql_by_construction` and `test_escaping_is_enabled_and_rendering_avoids_unsafe_sinks` |
 | A09 · Secrets | R3, R8 | Separate random signing and encryption keys, fail closed when absent | [bootstrap.py](../scripts/bootstrap.py) `ensure_secrets`, `bank/__init__.py → create_app` and [.gitignore](../.gitignore) |
 | A10 · TLS identity | R4, R8 | Issue a loopback certificate, protect the key and verify the local trust anchor | [bootstrap.py](../scripts/bootstrap.py) `ensure_certificate`, `app.py → server_config` and [check_headers.py](../scripts/check_headers.py) `observe` |
 | A11 · Balances | R2, R7 | Select payer from verified identity, check both flags, enforce positive cents and available funds | `bank/portal.py → my_account, parse_cents, transfer` and `bank/store.py → atomic` |
 | A12 · Receipts | R2, R7 | Match ownership, pair debit and credit, reject duplicate payment references | `bank/portal.py → account_detail, receipt, payment_reference, transfer` and the transaction uniqueness constraint |
-| A13 · Notes and descriptions | R1, R2, R5 | Scope by author, store text as values and escape on display | `bank/portal.py → support, search`, `templates/support.html` and `templates/components.html` |
+| A13 · Notes and descriptions | R1, R2, R5 | Scope by author, store text as values and escape on display | `bank/validation.py → TEXT_FIELDS` caps memos at 140, notes at 500, names at 80 and searches at 100. `bank/portal.py → support, search, transfer` and the Jinja templates apply these rules. |
 | A14 · Security records | R3, R9 | Throttle by identity and peer IP, log decisions with fixed event names and limit visibility | `bank/auth.py → account_tag, limits, failure`, `bank/store.py → audit`, `bank/security.py → http_error`, `bank/portal.py → admin` |
 | A15 · Evidence | R8, R9 | Omit cookie values and review all exports before sharing | [check_headers.py](../scripts/check_headers.py) `write_report`, [scan handling](../scans/README.md) and the review register in section 5 |
 
@@ -286,7 +321,7 @@ Host firewalls can treat loopback specially. An existing allow rule can also cha
 - **Platform lead.** Separate the comparison environment from service infrastructure. Use centrally managed and rotated keys, a trusted DNS certificate, restrictive Windows file permissions, encrypted backups and a tested restore procedure. Local SQLite files remain readable to a sufficiently privileged operating-system user.
 - **Operations lead.** Establish independent audit retention, tamper detection and alerts. The classroom audit table shares the same database as the ledger. Determine retention periods and rehearse incident response.
 - **Engineering lead.** Review package updates, error handling, availability, concurrent workload capacity and disaster recovery before considering real deposits. SQLite serializes writers.
-- **Independent reviewer.** Complete scope-approved manual work, evaluate findings, record remediation, retest and obtain business and compliance sign-off.
+- **Independent reviewer.** Independently verify authenticated customer and staff workflows and obtain business and compliance sign-off for any public release.
 
 ### 7.6 Design references
 
@@ -298,8 +333,8 @@ I used the OWASP guidance on [parameterized queries](https://cheatsheetseries.ow
 | --- | --- |
 | GitHub repository URL | [INSERT GITHUB REPOSITORY URL] |
 | Google Drive recorded demo URL | [INSERT GOOGLE DRIVE RECORDED DEMO URL] |
-| Before lab report files | [Before folder](../scans/before/) · [INSERT BEFORE REPORT FILE / URL] |
-| After lab report files | [After folder](../scans/after/) · [INSERT AFTER REPORT FILE / URL] |
+| Burp Suite Professional v2026.11 · Before | [`scans/before/burp_before.html`](../scans/before/burp_before.html) · HTTP `127.0.0.1:5000` |
+| Burp Suite Professional v2026.11 · After | [`scans/after/burp_after.html`](../scans/after/burp_after.html) · HTTPS `127.0.0.1:8443` |
 | Locally measured results | [Before](../scans/before/config_check.md) · [After](../scans/after/config_check.md) |
 | Executive materials | [Slide text and notes](PRESENTATION_SLIDES.md) · [PowerPoint](ApexTrust_Bank_Security_Presentation.pptx) |
 | Recording plan and startup | [Seven-minute walkthrough](DEMO_CHECKLIST.md) · [Project README](../README.md) |

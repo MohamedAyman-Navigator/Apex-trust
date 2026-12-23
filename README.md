@@ -93,19 +93,20 @@ Use a third PowerShell terminal. The tests operate on isolated temporary databas
 
 ```powershell
 Set-Location E:\Sec
-.\.venv\Scripts\pytest.exe tests/test_security_controls.py
+.\.venv\Scripts\python.exe -m pytest -W error
 .\.venv\Scripts\python.exe scripts\check_headers.py
 .\.venv\Scripts\python.exe scripts\build_presentation.py
 ```
 
-| Evidence | Verified on 22 December 2026 |
+| Evidence | Local review · 22–23 December 2026 |
 | --- | --- |
-| [Defensive test suite](tests/test_security_controls.py) | [**73 of 73 passed**](docs/TEST_RESULTS.md). Includes session revocation, concurrent transfers, rollback and all requested controls. |
+| [Automated verification](docs/TEST_RESULTS.md) | **116 of 116 passed** in the 23 December working tree, including 101 banking cases and 15 offline reporting cases. |
+| Burp Suite Professional v2026.11 | [61 before](scans/before/burp_before.html) → [3 after](scans/after/burp_after.html). High findings fell from 6 to 0. The remaining items are a local certificate warning and two confirmed false positives. [Review and scope](docs/PROJECT_DOCUMENTATION.md#section-5--practical-testing-evidence). |
 | [Before](scans/before/config_check.md) | HTTP, 0 of 6 required headers, readable role cookie and a Server header |
 | [After](scans/after/config_check.md) | TLS 1.3 verified against the local PEM, 6 of 6 headers, Secure / HttpOnly / SameSite=Lax and no Server header |
 | [Presentation](docs/ApexTrust_Bank_Security_Presentation.pptx) | 15 widescreen slides with speaker notes, editable tables and embedded local screenshots |
 
-The checker has no configurable target. It reads both loopback sign-in pages and uses one ordinary v1 demo login to observe cookies that appear only after authentication. It never saves a cookie value. The [lab folders](scans/README.md) are reserved for the team’s own redacted exports. The repository contains no scanner runner or exploit scripts. A test pass rate describes the defined cases only.
+The checker has no configurable target. It reads both loopback sign-in pages and uses one ordinary v1 demo login to observe cookies that appear only after authentication. It never saves a cookie value. The [evidence register](scans/README.md) links to the two redacted Burp exports and separate configuration checks. The deck builder reads these HTML files locally and checks the totals on slide 13. The results apply only to the reviewed scope.
 
 ## Architecture and controls
 
@@ -122,7 +123,7 @@ E:\Sec\
 ├── certs\               certificate guide and local PEM pair
 ├── scripts\             setup, launchers, bootstrap, reports, deck and firewall references
 ├── tests\               test_security_controls.py
-├── scans\               before\ and after\ configuration reports
+├── scans\               reviewed Burp HTML and configuration checks
 ├── docs\                manager’s report, recording plan, slides and screenshots
 ├── .venv\  .env         generated locally and excluded from Git
 └── README.md  requirements.txt  pytest.ini  .gitignore  .gitattributes
@@ -141,5 +142,5 @@ E:\Sec\
 | --- | --- |
 | GitHub repository | [INSERT GITHUB REPOSITORY URL] |
 | Google Drive recorded demo | [INSERT GOOGLE DRIVE RECORDED DEMO URL] |
-| Approved before / after lab exports | [INSERT BEFORE REPORT URL] · [INSERT AFTER REPORT URL] |
+| Burp Suite Professional reports | [Before · v1](scans/before/burp_before.html) · [After · v2](scans/after/burp_after.html) |
 | Team members and sign-off | [Complete the report cover and section 8](docs/PROJECT_DOCUMENTATION.md) |
