@@ -1,6 +1,6 @@
 # ApexTrust Bank | Defensive acceptance record
 
-**Company Manager · 23 December 2026 · Local verification**
+**Project Lead · 23 December 2026 · Local verification**
 
 The full local run passed **116 of 116 cases**, with no failures, errors or skips. I counted **101 banking cases** and **15 offline report-processing cases**. The second group uses synthetic fixtures. The [before](../scans/before/burp_before.html) and [after](../scans/after/burp_after.html) Burp counts come from the two supplied exports.
 

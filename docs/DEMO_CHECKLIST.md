@@ -1,6 +1,6 @@
 # ApexTrust Bank | Seven-minute recording plan
 
-**Presenter** · Mohamed Ayman, Company Manager & Project Lead
+**Presenter** · Mohamed Ayman, Project Lead
 
 [Watch the practical recording](https://drive.google.com/file/d/1eSue-CHa3Z_hyagyYCbLfaLz2sSqvk2m/view?usp=sharing) · [GitHub repository](https://github.com/MohamedAyman-Navigator/Apex-trust)
 
@@ -21,7 +21,7 @@
 
 ## Run of show
 
-| Time | Screen and action | What I explain as manager |
+| Time | Screen and action | What I explain |
 | --- | --- | --- |
 | 0:00–0:30 | Slides 1–3 and the landing page | “I manage digital banking at ApexTrust. I asked for one customer experience in two builds, with a separate ledger for each.” Introduce the six project roles on slide 2 and point out the two local ports on slide 3. |
 | 0:30–1:10 | Slides 4–6 and the access matrix | Identify identities, balances, credentials and receipts. Explain the difference between a customer’s records and the administrator’s bank-wide status view. |

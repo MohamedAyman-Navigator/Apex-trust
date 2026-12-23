@@ -1,6 +1,6 @@
 # First design review | ApexTrust Bank
 
-**Owner** · Company Manager, Digital Banking
+**Owner** · Project Lead, Digital Banking
 **Decision** · Permit a classroom demonstration with synthetic data. Keep the first draft off any shared network.
 
 I asked our team to model a small retail bank. Our customers need to see their own balance, search activity, move money and send support notes. Operations staff need to manage account status and review events. The prototype implements those workflows. Its trust decisions are still incomplete.

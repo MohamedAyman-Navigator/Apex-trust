@@ -78,7 +78,7 @@ def read_briefs():
                 lead=lines[1],
                 tables=tables,
                 fields=fields,
-                notes=fields["Manager’s notes"],
+                notes=fields["Speaker notes"],
                 picture=image[2] if image else "",
                 alt=image[1] if image else "",
             )
@@ -105,6 +105,8 @@ def check_submission(briefs):
     if team.table[0] != ["Name", "Student ID", "Role"] or len(team.rows) != 6:
         raise ValueError("Slide 2 needs six team members with names, IDs and roles.")
     names, ids, roles = zip(*team.rows)
+    if roles[0] != "Project Lead" or briefs[0].rows[-1] != [names[0], roles[0]]:
+        raise ValueError("Use the same Project Lead name and title on the cover and in the roster.")
     if (len(set(names)) != 6 or len(set(ids)) != 6 or not all(roles)
             or not all(re.fullmatch("[0-9]{9}", number) for number in ids)):
         raise ValueError("Check the six unique names, nine-digit IDs and assigned roles.")
@@ -496,7 +498,7 @@ def final_decision(slide, b):
     label(slide, LEFT, 1.76, 5.40, 0.48, b.title.upper(), 13.2, GOLD, True)
     label(slide, LEFT, 2.43, 5.76, 2.85, b.lead, 36, WHITE, face=SERIF, top=True)
     line(slide, LEFT, 5.60, LEFT + 1.20, 5.60, MINT, 2.7)
-    label(slide, LEFT, 5.9, 5.4, 0.46, "Company Manager  ·  Digital Banking", 15.2, SUBTLE)
+    label(slide, LEFT, 5.9, 5.4, 0.46, "Project Lead  ·  Digital Banking", 15.2, SUBTLE)
     label(slide, 6.68, 1.71, 5.86, 0.52, b.table[0][0].upper(), 13.2, MINT, True)
     list_rows(slide, b.rows, 6.68, 2.47, 5.91, 1.40, body=15, title=17, numbered=False)
 
@@ -637,7 +639,8 @@ def main():
     deck = Presentation()
     deck.slide_width, deck.slide_height = Inches(W), Inches(H)
     deck.core_properties.title = "ApexTrust Bank — Online Banking Portal"
-    deck.core_properties.author = "Mohamed Ayman, Company Manager & Project Lead"
+    lead, _, full_role = briefs[1].rows[0]
+    deck.core_properties.author = f"{lead}, {full_role}"
     deck.core_properties.subject = "Pre-launch software security review"
     deck.core_properties.keywords = "Burp Suite Professional v2026.11, Flask, SQLite, classroom banking"
     for brief in briefs:

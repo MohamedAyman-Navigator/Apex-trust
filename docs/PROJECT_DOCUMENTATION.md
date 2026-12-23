@@ -4,7 +4,7 @@
 
 | Review detail | Record |
 | --- | --- |
-| Project owner | Mohamed Ayman · Company Manager & Project Lead |
+| Project owner | Mohamed Ayman · Project Lead |
 | Sector and service | Finance → Retail banking → Online Banking Portal |
 | Setting | Fictional bank · Windows classroom · Synthetic USD accounts |
 | Evidence checkpoint | 23 December 2026 · Burp Suite Professional v2026.11 |
@@ -15,7 +15,7 @@
 
 | Name | Student ID | Role |
 | --- | --- | --- |
-| Mohamed Ayman | 412400556 | Company Manager & Project Lead |
+| Mohamed Ayman | 412400556 | Project Lead |
 | Abdallah Refaat | 412400364 | Backend & Security Engineering Lead |
 | Omar Elmalah | 412400417 | Security Testing & Vulnerability Assessment (Burp Suite / sqlmap) |
 | Hamed Ghoneim | 412400159 | Platform, TLS & Firewall Lead |
@@ -339,6 +339,6 @@ I used the OWASP guidance on [parameterized queries](https://cheatsheetseries.ow
 | Executive materials | [Slide text and notes](PRESENTATION_SLIDES.md) · [PowerPoint](ApexTrust_Bank_Security_Presentation.pptx) |
 | Recording plan and startup | [Seven-minute walkthrough](DEMO_CHECKLIST.md) · [Project README](../README.md) |
 
-**Report owner** · Mohamed Ayman · Company Manager & Project Lead · 23 December 2026
+**Report owner** · Mohamed Ayman · Project Lead · 23 December 2026
 
 **Review outcome** · Classroom demonstration approved. External release requires completion of the remaining conditions.

@@ -2,7 +2,7 @@
 
 **Software Security / Secure Web Development** · Windows · Python 3 · Flask · SQLite
 
-As Company Manager at this fictional bank, I asked our team to build the same banking service twice. The first draft records our starting point. The hardened edition shows how we protect account access, customer records and the integrity of a payment.
+As Project Lead at this fictional bank, I asked our team to build the same banking service twice. The first draft records our starting point. The hardened edition shows how we protect account access, customer records and the integrity of a payment.
 
 [Practical recording](https://drive.google.com/file/d/1eSue-CHa3Z_hyagyYCbLfaLz2sSqvk2m/view?usp=sharing) · [Management report](docs/PROJECT_DOCUMENTATION.md) · [Seven-minute demo](docs/DEMO_CHECKLIST.md) · [PowerPoint](docs/ApexTrust_Bank_Security_Presentation.pptx) · [Slide notes](docs/PRESENTATION_SLIDES.md)
 
@@ -19,7 +19,7 @@ As Company Manager at this fictional bank, I asked our team to build the same ba
 
 | Name | Student ID | Role |
 | --- | --- | --- |
-| Mohamed Ayman | 412400556 | Company Manager & Project Lead |
+| Mohamed Ayman | 412400556 | Project Lead |
 | Abdallah Refaat | 412400364 | Backend & Security Engineering Lead |
 | Omar Elmalah | 412400417 | Security Testing & Vulnerability Assessment (Burp Suite / sqlmap) |
 | Hamed Ghoneim | 412400159 | Platform, TLS & Firewall Lead |
@@ -175,7 +175,7 @@ E:\Sec\
 ├── scripts\             setup, launchers, bootstrap, reports, deck and firewall references
 ├── tests\               banking controls and offline report checks
 ├── scans\               reviewed Burp HTML and configuration checks
-├── docs\                manager’s report, recording plan, slides and screenshots
+├── docs\                project report, recording plan, slides and screenshots
 ├── .venv\  .env         generated locally and excluded from Git
 └── README.md  requirements.txt  pytest.ini  .gitignore  .gitattributes
 ```
