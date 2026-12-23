@@ -4,7 +4,7 @@
 
 As Company Manager at this fictional bank, I asked our team to build the same banking service twice. The first draft records our starting point. The hardened edition shows how we protect account access, customer records and the integrity of a payment.
 
-[Management report](docs/PROJECT_DOCUMENTATION.md) · [Seven-minute demo](docs/DEMO_CHECKLIST.md) · [PowerPoint](docs/ApexTrust_Bank_Security_Presentation.pptx) · [Slide notes](docs/PRESENTATION_SLIDES.md)
+[Practical recording](https://drive.google.com/file/d/1eSue-CHa3Z_hyagyYCbLfaLz2sSqvk2m/view?usp=sharing) · [Management report](docs/PROJECT_DOCUMENTATION.md) · [Seven-minute demo](docs/DEMO_CHECKLIST.md) · [PowerPoint](docs/ApexTrust_Bank_Security_Presentation.pptx) · [Slide notes](docs/PRESENTATION_SLIDES.md)
 
 ![ApexTrust Bank’s local portal with its sign-in and account opening actions](docs/media/welcome.png)
 
@@ -13,7 +13,18 @@ As Company Manager at this fictional bank, I asked our team to build the same ba
 | `v1-baseline` | [http://127.0.0.1:5000](http://127.0.0.1:5000) | HTTP prototype for an isolated code review. Stores demo passwords in plain text. |
 | `v2-secure` | [https://127.0.0.1:8443](https://127.0.0.1:8443) | HTTPS classroom release with two-factor sign-in, ownership checks, audit events and atomic payments. |
 
-**Use fictional data only.** I approve this project for a local classroom demonstration. Never publish the prototype, bind either service to a network interface, reuse a real password or connect the application to real deposits.
+**Use fictional data only.** I approve this project for a local classroom demonstration. Keep the intentionally unhardened prototype on loopback. Use separate browser profiles and synthetic credentials. Never bind either listener to a public interface or connect it to real deposits.
+
+## Team roster
+
+| Name | Student ID | Role |
+| --- | --- | --- |
+| Mohamed Ayman | 412400556 | Company Manager & Project Lead |
+| Abdallah Refaat | 412400364 | Backend & Security Engineering Lead |
+| Omar Elmalah | 412400417 | Security Testing & Vulnerability Assessment (Burp Suite / sqlmap) |
+| Hamed Ghoneim | 412400159 | Platform, TLS & Firewall Lead |
+| Hamed Atef | 412400160 | Application Security & Hardening Verification |
+| Mohamed Samir | 412400586 | Documentation, Evidence Review & Presentation Lead |
 
 ## Start on Windows
 
@@ -100,13 +111,53 @@ Set-Location E:\Sec
 
 | Evidence | Local review · 22–23 December 2026 |
 | --- | --- |
-| [Automated verification](docs/TEST_RESULTS.md) | **116 of 116 passed** in the 23 December working tree, including 101 banking cases and 15 offline reporting cases. |
+| [Automated verification](docs/TEST_RESULTS.md) | **116 of 116 passed** on 23 December 2026, including 101 banking cases and 15 offline reporting cases. |
 | Burp Suite Professional v2026.11 | [61 before](scans/before/burp_before.html) → [3 after](scans/after/burp_after.html). High findings fell from 6 to 0. The remaining items are a local certificate warning and two confirmed false positives. [Review and scope](docs/PROJECT_DOCUMENTATION.md#section-5--practical-testing-evidence). |
 | [Before](scans/before/config_check.md) | HTTP, 0 of 6 required headers, readable role cookie and a Server header |
 | [After](scans/after/config_check.md) | TLS 1.3 verified against the local PEM, 6 of 6 headers, Secure / HttpOnly / SameSite=Lax and no Server header |
 | [Presentation](docs/ApexTrust_Bank_Security_Presentation.pptx) | 15 widescreen slides with speaker notes, editable tables and embedded local screenshots |
 
 The checker has no configurable target. It reads both loopback sign-in pages and uses one ordinary v1 demo login to observe cookies that appear only after authentication. It never saves a cookie value. The [evidence register](scans/README.md) links to the two redacted Burp exports and separate configuration checks. The deck builder reads these HTML files locally and checks the totals on slide 13. The results apply only to the reviewed scope.
+
+## Burp Suite Professional v2026.11 results
+
+The team reviewed both loopback builds on 23 December 2026. Open the [before report](scans/before/burp_before.html) for `http://127.0.0.1:5000` and the [after report](scans/after/burp_after.html) for `https://127.0.0.1:8443`. Each HTML file retains the original severity and confidence ratings.
+
+| Severity | Before · v1 | After · v2 |
+| --- | ---: | ---: |
+| High | 6 | 0 |
+| Medium | 1 | 1 |
+| Low | 1 | 0 |
+| Informational | 53 | 2 |
+| **Total** | **61** | **3** |
+
+### Before · HTTP on port 5000
+
+- **6 High.** Burp reported five SQL injection findings across `/login` (`email` and `password`), `/support` (`body`), `/transactions/search` (`q`) and `/transfer` (`recipient`), plus a cleartext password submission on `/login`.
+- **Authentication bypass.** During [Burp’s SQL injection check on the login password field](scans/before/burp_before.html#1.2), the prototype returned the **Admin Bank Overview** directly with HTTP 200. The comparison response was HTTP 401. Burp rated the SQL injection group Tentative. The review copy retains the staff-page headings without submitted values or account records.
+- **1 Medium and 1 Low.** Burp flagged cross-site request forgery (CSRF) on `/logout` and unencrypted communications over HTTP.
+- **53 Informational.** Nine frameable responses raised potential clickjacking concerns. The remaining observations covered one `role` cookie without `HttpOnly`, three stored or reflected input matches, two unauthenticated CSRF findings, 36 route heuristics and two static content matches.
+
+### After · HTTPS on port 8443
+
+The issue count fell by **58 (95.1%)**. High and Low findings both fell to zero. The Medium finding changed from logout CSRF to the [self-signed certificate for `127.0.0.1`](scans/after/burp_after.html#1), which I accept only for the local lab. The two Informational matches are confirmed false positives. [`you@example.com`](scans/after/burp_after.html#2) is a sign-in placeholder and the digits in [`/static/peaks.svg`](scans/after/burp_after.html#3) are path coordinates.
+
+**0 confirmed application vulnerabilities remain among the reviewed v2 findings.** This conclusion applies to the observed responses and covered workflows. The two reports alone cannot establish equivalent authenticated coverage or certify a public launch.
+
+### Verified HTTPS responses
+
+I checked the response fields in [`burp_after.html`](scans/after/burp_after.html#2). The two captured responses carry the policies below. The login response also creates the session cookie.
+
+| Control | Observed value |
+| --- | --- |
+| `Strict-Transport-Security` | `max-age=31536000` |
+| `Content-Security-Policy` | Restrictive default, script, object and framing policies. `default-src 'none'`, `script-src 'none'`, `object-src 'none'` and `frame-ancestors 'none'`. [Full policy](docs/PROJECT_DOCUMENTATION.md#54-hardened-response-evidence). |
+| Content and frame handling | `X-Content-Type-Options: nosniff` and `X-Frame-Options: DENY` |
+| Referrers and device permissions | `Referrer-Policy: no-referrer` and `Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=()` |
+| Cache handling | `Cache-Control: no-store, max-age=0` and `Pragma: no-cache` |
+| Cross-origin policies | `Cross-Origin-Opener-Policy: same-origin` (COOP) and `Cross-Origin-Resource-Policy: same-origin` (CORP) |
+| Session | `__Host-apextrust` with `Secure; HttpOnly; Path=/; SameSite=Lax`, no `Domain` attribute and no separate role cookie |
+| Server identity | No `Server` header in either captured HTTPS response |
 
 ## Architecture and controls
 
@@ -122,7 +173,7 @@ E:\Sec\
 ├── v2-secure\           app.py, seed.py, bank\ modules, templates, static
 ├── certs\               certificate guide and local PEM pair
 ├── scripts\             setup, launchers, bootstrap, reports, deck and firewall references
-├── tests\               test_security_controls.py
+├── tests\               banking controls and offline report checks
 ├── scans\               reviewed Burp HTML and configuration checks
 ├── docs\                manager’s report, recording plan, slides and screenshots
 ├── .venv\  .env         generated locally and excluded from Git
@@ -140,7 +191,8 @@ E:\Sec\
 
 | Item | Team entry |
 | --- | --- |
-| GitHub repository | [INSERT GITHUB REPOSITORY URL] |
-| Google Drive recorded demo | [INSERT GOOGLE DRIVE RECORDED DEMO URL] |
-| Burp Suite Professional reports | [Before · v1](scans/before/burp_before.html) · [After · v2](scans/after/burp_after.html) |
-| Team members and sign-off | [Complete the report cover and section 8](docs/PROJECT_DOCUMENTATION.md) |
+| GitHub Repository URL | [https://github.com/MohamedAyman-Navigator/Apex-trust](https://github.com/MohamedAyman-Navigator/Apex-trust) |
+| Before Scan Report | [`scans/before/burp_before.html`](scans/before/burp_before.html) |
+| After Scan Report | [`scans/after/burp_after.html`](scans/after/burp_after.html) |
+| Google Drive Practical Recording URL | [Watch the practical demonstration](https://drive.google.com/file/d/1eSue-CHa3Z_hyagyYCbLfaLz2sSqvk2m/view?usp=sharing) |
+| Project team | [Six-member roster](#team-roster) · [Management report](docs/PROJECT_DOCUMENTATION.md) |

@@ -20,6 +20,7 @@ from itsdangerous import BadData, URLSafeTimedSerializer
 
 from .security import digest, recheck, require_role
 from .store import atomic, audit, get_db
+from .validation import TEXT_FIELDS
 
 bp = Blueprint("portal", __name__)
 customer = require_role("customer")
@@ -98,8 +99,11 @@ def receipt(tx_id):
 def search():
     account = my_account()
     q = request.args.get("q", "")
-    if len(q) > 100 or not q.isprintable() or len(request.args.getlist("q")) > 1:
+    if len(request.args.getlist("q")) > 1:
         abort(400)
+    if error := TEXT_FIELDS["q"].error(q):
+        flash(error, "error")
+        return render_template("search.html", account=account, items=None, q=""), 400
     # Literal substring search, including literal percent signs and underscores.
     items = (
         get_db()
@@ -158,14 +162,15 @@ def transfer():
     ref = payment_reference()
     number = request.form.get("recipient", "")
     amount = parse_cents(request.form.get("amount", ""))
-    memo = request.form.get("memo", "").strip() or "Bank transfer"
+    memo = request.form.get("memo", "")
     if not amount or not re.fullmatch(r"[0-9]{10}", number):
         return transfer_form(
             my_account(),
             "Use a ten-digit recipient number and a positive USD amount with at most two decimal places.",
         )
-    if len(memo) > 120 or not memo.isprintable():
-        return transfer_form(my_account(), "Use at most 120 printable characters for the memo.")
+    if error := TEXT_FIELDS["memo"].error(memo):
+        return transfer_form(my_account(), error)
+    memo = memo.strip() or "Bank transfer"
 
     db = get_db()
     with atomic(db):
@@ -206,26 +211,32 @@ def transfer():
     return redirect(url_for("portal.receipt", tx_id=debit))
 
 
+def support_form(message=None):
+    if message:
+        flash(message, "error")
+    notes = get_db().execute(
+        "SELECT * FROM support_notes WHERE user_id=? ORDER BY created_at DESC,id DESC", (g.user["id"],)
+    ).fetchall()
+    return render_template("support.html", notes=notes), 400 if message else 200
+
+
 @bp.route("/support", methods=["GET", "POST"])
 @customer
 def support():
+    if request.method != "POST":
+        return support_form()
+    body = request.form.get("body", "")
+    if error := TEXT_FIELDS["body"].error(body):
+        return support_form(error)
     db = get_db()
-    if request.method == "POST":
-        body = request.form.get("body", "").replace("\r\n", "\n").strip()
-        if not 1 <= len(body) <= 1000 or not body.replace("\n", "").isprintable():
-            abort(400)
-        with atomic(db):
-            user = recheck("active", "customer")
-            db.execute(
-                "INSERT INTO support_notes(user_id,body,created_at) VALUES(?,?,?)",
-                (user["id"], body, int(time.time())),
-            )
-        flash("Your note was submitted.", "success")
-        return redirect(url_for("portal.support"))
-    notes = db.execute(
-        "SELECT * FROM support_notes WHERE user_id=? ORDER BY created_at DESC,id DESC", (g.user["id"],)
-    ).fetchall()
-    return render_template("support.html", notes=notes)
+    with atomic(db):
+        user = recheck("active", "customer")
+        db.execute(
+            "INSERT INTO support_notes(user_id,body,created_at) VALUES(?,?,?)",
+            (user["id"], body.strip(), int(time.time())),
+        )
+    flash("Your note was submitted.", "success")
+    return redirect(url_for("portal.support"))
 
 
 @bp.route("/admin", methods=["GET", "POST"])

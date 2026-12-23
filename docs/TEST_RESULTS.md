@@ -12,7 +12,7 @@ After [setup](../README.md), run the following from `E:\Sec`. Neither service ha
 .\.venv\Scripts\python.exe -m pytest -p no:cacheprovider -W error -ra --tb=short --junitxml=.venv-temp\results.xml
 ```
 
-This is the result for the **23 December working tree** on Windows with Python 3.12.8, SQLite 3.45.3 and pytest 9.2.0. The test run included `tests/test_security_controls.py` and `tests/test_zap_reports.py`. A checkout without the local test additions will collect fewer cases. The [banking tests](../tests/test_security_controls.py) use temporary ledgers and a controllable application clock with real password hashing and MFA.
+The team verified the **23 December 2026 submission** on Windows with Python 3.12.8, SQLite 3.45.3 and pytest 9.2.0. The test run included `tests/test_security_controls.py` and `tests/test_zap_reports.py`. The [banking tests](../tests/test_security_controls.py) use temporary ledgers and a controllable application clock with real password hashing and MFA.
 
 | Control group | Passed | Evidence |
 | --- | ---: | --- |

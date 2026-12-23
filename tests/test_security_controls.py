@@ -10,6 +10,8 @@ import ssl
 import sys
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
+from datetime import datetime
+from html.parser import HTMLParser
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from threading import Barrier
@@ -17,6 +19,7 @@ from threading import Barrier
 import pyotp
 import pytest
 from cryptography.fernet import Fernet
+from markupsafe import escape
 from werkzeug.datastructures import MultiDict
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -26,6 +29,7 @@ sys.path.insert(0, str(SECURE))
 from app import asgi_app, server_config
 from bank import auth, create_app, portal, security, store
 from bank.credentials import HASHER, strong_password, totp
+from bank.validation import TEXT_FIELDS
 from seed import PEOPLE, populate
 
 ALICE = "alice@apextrust.local"
@@ -145,6 +149,11 @@ def payment(**overrides):
     return {"recipient": BOB_NO, "amount": "42.05", "memo": "Team lunch", **overrides}
 
 
+def assert_uncacheable(response):
+    assert response.headers.getlist("Cache-Control") == ["no-store, max-age=0"]
+    assert response.headers.getlist("Pragma") == ["no-cache"]
+
+
 def test_bank_seed_reconciles_and_uses_argon2id(db):
     assert db.execute("PRAGMA integrity_check").fetchone()[0] == "ok"
     assert not db.execute("PRAGMA foreign_key_check").fetchall()
@@ -165,6 +174,57 @@ def test_bank_seed_reconciles_and_uses_argon2id(db):
         assert set(row.keys()).isdisjoint({"password", "otp_secret"})
 
 
+def test_previous_v2_ledger_upgrades_without_reseeding_or_losing_history(app):
+    old_path = app.config["DATABASE"].with_name("previous.sqlite3")
+    schema = (SECURE / "bank" / "schema.sql").read_text(encoding="utf-8")
+    original = schema.replace(
+        "length(description) BETWEEN 1 AND 140", "length(description) BETWEEN 1 AND 120"
+    )
+    original = original.replace("length(body) BETWEEN 1 AND 500", "length(body) BETWEEN 1 AND 1000")
+    with app.app_context(), closing(store.connect(old_path)) as db:
+        db.executescript(original)
+        populate(db)
+        db.execute("UPDATE transactions SET transfer_ref=? WHERE id=?", ("saved-reference", 7))
+        db.execute("UPDATE support_notes SET body=? WHERE id=?", ("N" * 900, 1))
+        transactions = db.execute("SELECT * FROM transactions ORDER BY id").fetchall()
+        notes = db.execute("SELECT * FROM support_notes ORDER BY id").fetchall()
+        original_balances = balances(db)
+
+        # A customized legacy table must survive a refused upgrade intact.
+        db.execute("CREATE INDEX extra_index ON transactions(transfer_ref)")
+        with pytest.raises(RuntimeError, match="customized transactions"):
+            store.upgrade_text_limits(db)
+        assert not db.execute("PRAGMA table_info(transactions_new)").fetchall()
+        assert db.execute("SELECT * FROM transactions ORDER BY id").fetchall() == transactions
+        db.execute("DROP INDEX extra_index")
+
+    upgraded = create_app(app.config | {"DATABASE": old_path})
+    with upgraded.app_context():
+        db = store.get_db()
+        store.upgrade_text_limits(db)  # Repeat startup without applying the upgrade twice.
+        assert db.execute("SELECT * FROM transactions ORDER BY id").fetchall() == transactions
+        assert db.execute("SELECT * FROM support_notes ORDER BY id").fetchall() == notes
+        assert balances(db) == original_balances
+        assert db.execute("PRAGMA integrity_check").fetchone()[0] == "ok"
+        assert not db.execute("PRAGMA foreign_key_check").fetchall()
+        assert "activity" in {row["name"] for row in db.execute("PRAGMA index_list(transactions)")}
+        with pytest.raises(sqlite3.IntegrityError):
+            db.execute("UPDATE transactions SET transfer_ref=? WHERE id=?", ("saved-reference", 1))
+        with pytest.raises(sqlite3.IntegrityError):
+            db.execute("UPDATE transactions SET description=? WHERE id=?", ("A" * 141, 1))
+        with pytest.raises(sqlite3.IntegrityError):
+            db.execute("UPDATE support_notes SET body=? WHERE id=?", ("B" * 501, 1))
+        with pytest.raises(sqlite3.IntegrityError):
+            db.execute(
+                "INSERT INTO support_notes(user_id,body,created_at) VALUES(?,?,?)", (2, "C" * 501, 1)
+            )
+    visitor = upgraded.test_client()
+    login(visitor, upgraded)
+    assert submit(visitor, "/transfer", payment(memo="A" * 140)).status_code == 302
+    assert submit(visitor, "/support", {"body": "B" * 500}).status_code == 302
+    assert "N" * 900 in visitor.get("/support").text
+
+
 def test_registration_is_customer_only_and_enrolls_real_totp(client, db, clock, app):
     email, password = "jamie@apextrust.local", "Lake!River5Station"
     result = submit(
@@ -173,7 +233,7 @@ def test_registration_is_customer_only_and_enrolls_real_totp(client, db, clock, 
         {"name": "Jamie Dale", "email": email.upper(), "password": password, "role": "admin"},
     )
     assert result.status_code == 201
-    assert result.headers["Cache-Control"] == "no-store"
+    assert_uncacheable(result)
     key = re.search(r'class="setup-key">([A-Z2-7]+)<', result.text).group(1)
     row = db.execute(
         "SELECT u.*,a.balance_cents,a.number FROM users u JOIN accounts a "
@@ -269,11 +329,39 @@ def test_mfa_expiry_and_replay_prevention(client, clock, app, db):
 def test_console_otp_is_opt_in_and_never_rendered(client, app, capsys, monkeypatch):
     begin(client)
     code = current_code(app)
-    assert code not in client.get("/mfa").text
-    assert code not in capsys.readouterr().out
+    normal = client.get("/mfa")
+    assert "from your authenticator" in normal.text
+    assert "Console codes are off" in normal.text
+    assert code not in normal.text and code not in capsys.readouterr().out
     monkeypatch.setitem(app.config, "DEMO_OTP_CONSOLE", True)
-    assert code not in client.get("/mfa").text
-    assert code in capsys.readouterr().out
+    demo = client.get("/mfa")
+    assert "PowerShell window" in demo.text and "from your authenticator" not in demo.text
+    assert code not in demo.text and code in capsys.readouterr().out
+
+
+def test_classroom_sign_in_requires_correct_password_before_showing_a_code(
+    client, app, db, clock, capsys, monkeypatch
+):
+    monkeypatch.setitem(app.config, "DEMO_OTP_CONSOLE", True)
+    form = client.get("/login")
+    assert "v2 password" in form.text and PASSWORDS[ALICE] not in form.text
+    failure = submit(client, "/login", {"email": ALICE, "password": "incorrect"}, form)
+    assert failure.status_code == 401 and "extra spaces" in failure.text
+    assert client.get("/mfa").status_code == 403
+    assert "verification code" not in capsys.readouterr().out
+    assert "mfa_required" not in events(db)
+
+    begin(client)
+    challenge = client.get("/mfa")
+    output = capsys.readouterr().out
+    match = re.search(r"Current verification code: ([0-9]{6})", output)
+    assert match and f"{30 - clock.now % 30}s left" in output
+    code = match.group(1)
+    assert code not in challenge.text and PASSWORDS[ALICE] not in output
+    assert submit(client, "/mfa", {"code": code}, challenge).location == "/dashboard"
+    assert client.get("/dashboard").status_code == 200
+    assert events(db)[-2:] == ["mfa_required", "login"]
+    assert all(code not in row["detail"] for row in db.execute("SELECT detail FROM audit_logs"))
 
 
 def test_account_lockout_fifth_failure_blocks_across_ips_for_full_15_minutes(client, clock, db):
@@ -282,6 +370,11 @@ def test_account_lockout_fifth_failure_blocks_across_ips_for_full_15_minutes(cli
         assert response.status_code == (429 if count == 5 else 401)
         clock.now += 1
     assert response.headers["Retry-After"] == "900"
+    retry_at = datetime.fromtimestamp(clock.now - 1 + 900).strftime("%H:%M:%S")
+    assert f"Try again at {retry_at} local time" in response.text
+    assert 'href="/login">Return to sign in' in response.text
+    assert ALICE not in response.text
+    assert_uncacheable(response)
     assert events(db).count("login_failed") == 5
     assert events(db).count("account_locked") == 1
     clock.now += 898
@@ -292,6 +385,7 @@ def test_account_lockout_fifth_failure_blocks_across_ips_for_full_15_minutes(cli
         environ_overrides={"REMOTE_ADDR": "127.0.0.2"},
     )
     assert blocked.status_code == 429 and blocked.headers["Retry-After"] == "1"
+    assert f"Try again at {retry_at} local time" in blocked.text
     clock.now += 1
     begin(client)
 
@@ -408,7 +502,7 @@ def test_search_matches_literal_text_only_and_is_scoped(client, app, db):
     assert client.get("/transactions/search?q=one&q=two").status_code == 400
 
 
-def test_bound_sql_and_escaped_templates_by_construction():
+def test_bound_sql_by_construction():
     for source in [*sorted((SECURE / "bank").glob("*.py")), SECURE / "seed.py"]:
         tree = ast.parse(source.read_text(encoding="utf-8"))
         for node in ast.walk(tree):
@@ -420,9 +514,22 @@ def test_bound_sql_and_escaped_templates_by_construction():
                 sql = node.args[0]
                 assert isinstance(sql, ast.Constant), (source.name, node.lineno)
                 assert ("?" in sql.value) == (len(node.args) == 2), (source.name, node.lineno)
-    for template in (SECURE / "templates").glob("*.html"):
+
+
+def test_escaping_is_enabled_and_rendering_avoids_unsafe_sinks(app):
+    assert app.jinja_env.autoescape is True
+    unsafe = re.compile(
+        r"\|\s*safe\b|autoescape\s+(?:false|0)\b|\bMarkup\s*\("
+        r"|\b(?:innerHTML|outerHTML)\b|\bdocument\s*\.\s*write(?:ln)?\b",
+        re.IGNORECASE,
+    )
+    extensions = {".py", ".html", ".htm", ".jinja", ".jinja2", ".j2", ".js", ".mjs", ".cjs", ".svg"}
+    for source in SECURE.rglob("*"):
+        if source.suffix.lower() in extensions and source.is_file():
+            match = unsafe.search(source.read_text(encoding="utf-8"))
+            assert match is None, (source, match.group())
+    for template in (SECURE / "templates").rglob("*.html"):
         content = template.read_text(encoding="utf-8")
-        assert not re.search(r"\|\s*safe\b|autoescape\s+false", content)
         for form in re.findall(r"<form\b.*?</form>", content, flags=re.DOTALL):
             if 'method="post"' in form:
                 assert 'name="csrf_token"' in form
@@ -430,16 +537,151 @@ def test_bound_sql_and_escaped_templates_by_construction():
 
 def test_support_escapes_metacharacters_and_keeps_notes_private(client, db, app):
     login(client, app)
-    message = "Balance < limit & O'Neil"
+    message = "Balance & O'Neil"
     response = submit(client, "/support", {"body": message}, follow_redirects=True)
-    assert response.status_code == 200 and "Balance &lt; limit &amp; O&#39;Neil" in response.text
+    assert response.status_code == 200 and "Balance &amp; O&#39;Neil" in response.text
     assert message not in response.text
     assert db.execute("SELECT body FROM support_notes ORDER BY id DESC").fetchone()[0] == message
     other = app.test_client()
     login(other, app, BOB)
     assert "O&#39;Neil" not in other.get("/support").text
-    for invalid in ("   ", "a" * 1001, "ab\x00cd"):
+    for invalid in ("   ", "a" * 501, "ab\x00cd"):
         assert submit(client, "/support", {"body": invalid}).status_code == 400
+
+
+@pytest.mark.parametrize(
+    "invalid",
+    [
+        pytest.param("<script>alert(1)</script>", id="script-markup"),
+        pytest.param("<img src=x onerror=alert(1)>", id="image-markup"),
+        pytest.param("x<y", id="open-angle"),
+        pytest.param("x>y", id="close-angle"),
+        pytest.param("\tLeading tab", id="leading-tab"),
+        pytest.param("Trailing newline\n", id="trailing-newline"),
+        pytest.param("Two\r\nlines", id="line-break"),
+        pytest.param("Embedded\x00null", id="null"),
+        pytest.param("Embedded\x7fdel", id="delete"),
+    ],
+)
+def test_invalid_free_text_is_rejected_without_saving(client, app, db, invalid):
+    login(client, app)
+
+    def records():
+        return (
+            db.execute("SELECT id,name,email FROM users ORDER BY id").fetchall(),
+            db.execute("SELECT * FROM accounts ORDER BY id").fetchall(),
+            db.execute("SELECT * FROM transactions ORDER BY id").fetchall(),
+            db.execute("SELECT * FROM support_notes ORDER BY id").fetchall(),
+            db.execute("SELECT * FROM audit_logs ORDER BY id").fetchall(),
+        )
+
+    before = records()
+    signup = {"name": invalid, "email": "new@apextrust.local", "password": PASSWORDS[ALICE]}
+    for field, response in (
+        ("Full name", submit(app.test_client(), "/register", signup)),
+        ("Memo", submit(client, "/transfer", payment(memo=invalid))),
+        ("Support note", submit(client, "/support", {"body": invalid})),
+        ("Search query", client.get("/transactions/search", query_string={"q": invalid})),
+    ):
+        assert response.status_code == 400
+        assert f"{field} contains unsupported characters" in response.text
+        assert invalid not in response.text
+        assert_uncacheable(response)
+    assert records() == before
+
+
+@pytest.mark.parametrize("key", ["memo", "body", "name", "q"])
+def test_every_ascii_control_character_is_rejected_before_trimming(key):
+    field = TEXT_FIELDS[key]
+    for code in (*range(32), 127):
+        control = chr(code)
+        for value in (control + "Text", "A" + control + "B", "Text" + control):
+            assert field.error(value), (key, code)
+    # The browser counts both halves of a supplementary character toward maxlength.
+    assert field.error("𐐀" * (field.limit // 2)) is None
+    assert field.error("𐐀" * (field.limit // 2) + "a")
+
+
+@pytest.mark.parametrize(
+    "memo",
+    ["Shared travel costs - Dec 2026", "Café 42 .,-_'/()&#!?:", "m" * 140, ""],
+    ids=["travel", "allowed-punctuation", "exact-limit", "default"],
+)
+def test_legitimate_memos_reach_both_ledger_entries_and_receipt(client, app, db, memo):
+    login(client, app)
+    result = submit(client, "/transfer", payment(memo=memo))
+    assert result.status_code == 302 and result.location.startswith("/receipt/")
+    assert_uncacheable(result)
+    expected = memo or "Bank transfer"
+    entries = db.execute(
+        "SELECT account_id,description FROM transactions WHERE transfer_ref IS NOT NULL ORDER BY id"
+    ).fetchall()
+    assert [tuple(row) for row in entries] == [(1, expected), (2, expected)]
+    receipt = client.get(result.location)
+    assert receipt.status_code == 200 and str(escape(expected)) in receipt.text
+
+
+def test_text_field_boundaries_are_inclusive(client, app, db):
+    signup = {"name": "N" * 80, "email": "new@apextrust.local", "password": PASSWORDS[ALICE]}
+    assert submit(client, "/register", signup).status_code == 201
+    row = db.execute("SELECT name FROM users WHERE email=?", (signup["email"],)).fetchone()
+    assert row["name"] == signup["name"]
+    login(client, app)
+    note = "A" * 500
+    assert submit(client, "/support", {"body": note}).status_code == 302
+    assert db.execute("SELECT body FROM support_notes ORDER BY id DESC").fetchone()[0] == note
+    assert submit(client, "/support", {"body": note + " "}).status_code == 400
+    assert client.get("/transactions/search", query_string={"q": "Q" * 100}).status_code == 200
+    assert client.get("/transactions/search", query_string={"q": "Q" * 100 + " "}).status_code == 400
+
+
+def test_forms_expose_the_server_text_rules(client, app):
+    class Inputs(HTMLParser):
+        def __init__(self):
+            super().__init__()
+            self.fields = {}
+
+        def handle_starttag(self, tag, attrs):
+            if tag == "input":
+                attributes = dict(attrs)
+                self.fields[attributes.get("name")] = attributes
+
+    parser = Inputs()
+    parser.feed(client.get("/register").text)
+    login(client, app)
+    for route in ("/transfer", "/support", "/transactions/search"):
+        parser.feed(client.get(route).text)
+    parser.close()
+    for name, limit in (("name", 80), ("memo", 140), ("q", 100), ("body", 500)):
+        field = parser.fields[name]
+        assert field["type"] in {"text", "search"}
+        assert field["maxlength"] == str(limit)
+        assert field["pattern"] == TEXT_FIELDS[name].pattern and field["pattern"]
+        assert field["title"] == TEXT_FIELDS[name].hint
+        assert ("required" in field) == (name in {"name", "body"})
+
+
+def test_preexisting_text_is_escaped_in_views_and_quoted_attributes(client, app, db):
+    # Historic rows must remain safe to display even if current forms reject the text.
+    value = """<draft> & "Team" O'Neil"""
+    db.execute("UPDATE users SET name=? WHERE email=?", (value, ALICE))
+    db.execute("UPDATE transactions SET description=? WHERE id=?", (value, 7))
+    db.execute("UPDATE support_notes SET body=? WHERE user_id=?", (value, 2))
+    db.execute("UPDATE audit_logs SET detail=? WHERE event=?", (value, "seed"))
+    login(client, app)
+    escaped = str(escape(value))
+    for route in ("/dashboard", "/account/1", "/receipt/7", "/transactions/search", "/support"):
+        page = client.get(route)
+        assert page.status_code == 200 and escaped in page.text and value not in page.text, route
+    query = """Quarter "A" & O'Neil"""
+    page = client.get("/transactions/search", query_string={"q": query})
+    assert f'value="{escape(query)}"' in page.text and query not in page.text
+    staff = app.test_client()
+    login(staff, app, ADMIN)
+    overview = staff.get("/admin")
+    assert overview.status_code == 200 and value not in overview.text
+    assert f'aria-label="Freeze {escaped}"' in overview.text
+    assert f'<td data-label="Detail">{escaped}</td>' in overview.text
 
 
 def test_atomic_transfer_and_duplicate_submission(client, app, db):
@@ -477,7 +719,11 @@ def test_atomic_transfer_and_duplicate_submission(client, app, db):
         {"recipient": "123"},
         {"recipient": ALICE_NO},
         {"recipient": "9999999999"},
-        {"memo": "m" * 121},
+        {"memo": "m" * 141},
+        {"memo": "m" * 140 + " "},
+        {"memo": "Not in list @"},
+        {"memo": "Not in list $"},
+        {"memo": "Not in list ;"},
     ],
 )
 def test_invalid_transfers_have_no_side_effects(client, app, db, changes):
@@ -624,6 +870,36 @@ def test_audit_avoids_credentials_codes_and_private_text(client, app, db):
     assert {"login", "transfer", "forbidden"} <= set(events(db))
 
 
+def test_sensitive_pages_never_allow_caching(client, app):
+    def check_pages(visitor, *paths):
+        for path in paths:
+            for method in ("GET", "HEAD"):
+                response = visitor.open(path, method=method)
+                assert response.status_code == 200, (path, method)
+                assert_uncacheable(response)
+
+    check_pages(client, "/login", "/register")
+    assert_uncacheable(begin(client))
+    check_pages(client, "/mfa")
+    assert_uncacheable(submit(client, "/mfa", {"code": current_code(app)}))
+    check_pages(
+        client,
+        "/dashboard",
+        "/transfer",
+        "/transactions/search?q=Rent",
+        "/account/1",
+        "/receipt/7",
+        "/support",
+    )
+    for denied in ("/account/2", "/receipt/8", "/admin"):
+        response = client.get(denied)
+        assert response.status_code == 403
+        assert_uncacheable(response)
+    staff = app.test_client()
+    assert_uncacheable(login(staff, app, ADMIN))
+    check_pages(staff, "/admin")
+
+
 def test_headers_on_pages_assets_redirects_and_errors(client, app):
     responses = [
         client.get("/"),
@@ -647,7 +923,7 @@ def test_headers_on_pages_assets_redirects_and_errors(client, app):
         assert headers["X-Frame-Options"] == "DENY"
         assert headers["Referrer-Policy"] == "no-referrer"
         assert "camera=()" in headers["Permissions-Policy"]
-        assert headers["Cache-Control"] == "no-store"
+        assert_uncacheable(response)
         for directive in (
             "default-src 'none'",
             "form-action 'self'",
@@ -735,7 +1011,7 @@ def test_internal_error_is_generic_and_has_header_policy(app, client, monkeypatc
     monkeypatch.setitem(app.view_functions, "portal.index", unavailable)
     response = client.get("/")
     assert response.status_code == 500 and "Internal operating details" not in response.text
-    assert response.headers["Cache-Control"] == "no-store"
+    assert_uncacheable(response)
     assert "frame-ancestors 'none'" in response.headers["Content-Security-Policy"]
     assert "Server" not in response.headers
 
@@ -772,6 +1048,8 @@ def test_https_adapter_preserves_headers_when_flask_returns_an_empty_body(app):
         assert messages[0]["status"] == 200
         headers = dict(messages[0]["headers"])
         assert headers[b"x-frame-options"] == b"DENY" and b"server" not in headers
+        assert headers[b"cache-control"] == b"no-store, max-age=0"
+        assert headers[b"pragma"] == b"no-cache"
         assert b"content-security-policy" in headers and b"strict-transport-security" in headers
         assert not any(message.get("body") for message in messages[1:])
         assert messages[-1]["more_body"] is False

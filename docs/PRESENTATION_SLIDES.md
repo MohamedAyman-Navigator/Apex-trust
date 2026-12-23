@@ -13,25 +13,26 @@ Online Banking Portal
 | Review | Scope |
 | --- | --- |
 | Software Security | Secure Web Development |
-| Company Manager | Digital Banking |
+| Mohamed Ayman | Company Manager & Project Lead |
 
-**Manager’s notes** I am responsible for the decision to put our fictional bank’s portal in front of customers. I will show which controls we changed, how we checked them and where the evidence stops.
+**Manager’s notes** I’m Mohamed Ayman, the project lead for our six-member team. We built a fictional retail bank where customers can check balances and receipts, transfer funds and submit private support notes. Our comparison uses the same customer tasks on two isolated builds. Today I’ll show the evidence behind our classroom release decision.
 
-## 02. The customer’s view of the bank
+## 02. Project team
 
-*Organization and service*
+*Team roster*
 
-I asked the team to support three everyday banking tasks in one checking account.
+Six team members built the portal, verified its controls and reviewed the evidence.
 
-| Task | Customer experience |
-| --- | --- |
-| Check funds | See a balance, find a transaction and open its receipt. |
-| Move money | Pay another ApexTrust customer and keep a record. |
-| Ask for help | Leave a support note and revisit earlier messages. |
+| Name | Student ID | Role |
+| --- | --- | --- |
+| Mohamed Ayman | 412400556 | Company Manager & Project Lead |
+| Abdallah Refaat | 412400364 | Backend & Security Engineering Lead |
+| Omar Elmalah | 412400417 | Security Testing & Vulnerability Assessment (Burp Suite / sqlmap) |
+| Hamed Ghoneim | 412400159 | Platform, TLS & Firewall Lead |
+| Hamed Atef | 412400160 | Application Security & Hardening Verification |
+| Mohamed Samir | 412400586 | Documentation, Evidence Review & Presentation Lead |
 
-![Alice’s account overview](media/dashboard.png)
-
-**Manager’s notes** We manage a fictional retail bank with three seeded customers and one staff administrator. Alice starts with $12,480.50. All money is synthetic and all transfers stay inside the local ledger.
+**Manager’s notes** I managed delivery and the release decision. Abdallah led backend engineering. Omar assessed the portal and reviewed the Burp results. Hamed Ghoneim handled the host and TLS configuration. Hamed Atef verified the application controls. Mohamed Samir led documentation, evidence review and presentation. The submission uses the two Burp Suite Professional reports.
 
 ## 03. From browser to ledger
 
@@ -102,7 +103,7 @@ I reviewed how requests, credentials and data cross the bank’s boundaries.
 
 *Pre-hardening review*
 
-The prototype completed ordinary banking tasks but left key decisions to the browser.
+Burp’s login check bypassed authentication and opened the Admin Bank Overview.
 
 | Area | What we found in the first draft |
 | --- | --- |
@@ -113,7 +114,7 @@ The prototype completed ordinary banking tasks but left key decisions to the bro
 
 ![Prototype with the HTTP classroom warning](media/prototype.png)
 
-**Manager’s notes** I held the prototype after code review. Burp later reported five tentative SQL injection findings across the login, support, search and transfer forms and one cleartext password submission. Jinja already escaped standard HTML in v1. I restricted the prototype to a separate local ledger and fictional credentials.
+**Manager’s notes** I held the prototype after code review. In Burp record 1.2, the SQL injection check on the /login password parameter returned the Admin Bank Overview with HTTP 200. The comparison returned HTTP 401. Our shared report retains the headings and omits submitted values and account data. Burp classified all five SQL injection findings as tentative. The sixth High finding was a cleartext password submission.
 
 ## 08. A password starts a challenge
 
@@ -193,7 +194,7 @@ The full suite covered 101 banking cases and 15 offline reporting cases.
 | Recovery and concurrency | Rollback restores balances. Only one of two $8,000 orders posts. |
 | Offline reporting | Severity totals, file checks and malformed input |
 
-**Manager’s notes** On 23 December 2026 all 116 cases passed, with no failures or skips. I counted 101 banking checks and 15 offline reporting tests in the local working tree. Those 15 cases use synthetic inputs and exercise a separate report reader. The Burp counts on the next slide come directly from our HTML exports.
+**Manager’s notes** On 23 December 2026 all 116 cases passed, with no failures or skips. I counted 101 banking checks and 15 offline reporting tests in our submission. Those 15 cases use synthetic inputs and exercise a separate report reader. The Burp counts on the next slide come directly from our HTML exports.
 
 ## 13. Burp findings fell from 61 to 3
 
@@ -226,21 +227,27 @@ Burp Suite Professional v2026.11 reported 6 High issues before hardening and 0 a
 
 **Manager’s notes** I compared scans/before/burp_before.html with scans/after/burp_after.html on 23 December 2026. The raw count fell by 58, or 95.1%. The baseline had five tentative SQL injection findings and a cleartext password submission. The logout CSRF finding disappeared. The new Medium is the expected local certificate trust warning. We confirmed two false positives by matching you@example.com to a login placeholder and the numeric sequence to drawing coordinates in /static/peaks.svg. No confirmed application vulnerabilities remain among these findings. The reports do not establish equivalent authenticated coverage. The separate scans/before/config_check.md and scans/after/config_check.md checks document the TLS negotiation and cookie flags. The later HTTPS response also carries Cache-Control: no-store, max-age=0.
 
-## 14. Evidence ready for submission
+## 14. Evidence and submission links
 
 *Governance and evidence register*
 
-The technical records are complete. I still need the team details and submission links.
+All seven records are complete. Open the repository or the recorded demonstration below.
 
 | Evidence | Status | Accountable owner |
 | --- | --- | --- |
-| Source review and automated tests | Complete | Engineering lead |
-| HTTP and HTTPS configuration checks | Complete | Platform lead |
-| Burp Suite Professional · before and after | Complete | Security reviewer |
-| Findings review and report redaction | Complete | Security reviewer |
-| Team details, repository and demo recording | Pending | Company Manager |
+| Team roster and student IDs | Complete | Mohamed Ayman |
+| Backend controls and automated tests | Complete | Abdallah Refaat |
+| Burp Suite Professional · before and after | Complete | Omar Elmalah |
+| TLS, headers and firewall design | Complete | Hamed Ghoneim |
+| Application hardening verification | Complete | Hamed Atef |
+| GitHub repository | Complete | Mohamed Ayman |
+| Evidence review and Google Drive recording | Complete | Mohamed Samir |
 
-**Manager’s notes** I retained all 61 baseline and 3 hardened records in the reviewed copies. Section 5 documents the two false positives and the self-signed certificate. Section 8 links to both reports. I will add the team roster, GitHub URL and Google Drive recording link before submission. A separate approval process applies to public banking.
+**Repository** [https://github.com/MohamedAyman-Navigator/Apex-trust](https://github.com/MohamedAyman-Navigator/Apex-trust)
+
+**Recording** [Watch the practical recording](https://drive.google.com/file/d/1eSue-CHa3Z_hyagyYCbLfaLz2sSqvk2m/view?usp=sharing)
+
+**Manager’s notes** The roster, technical evidence, repository and recording are complete. I can open either link from this slide during the presentation. The submitted reports retain 61 and 3 issue records. Section 5 explains the certificate trust finding and the two false positives. The GitHub repository is https://github.com/MohamedAyman-Navigator/Apex-trust and the Google Drive practical recording is https://drive.google.com/file/d/1eSue-CHa3Z_hyagyYCbLfaLz2sSqvk2m/view?usp=sharing
 
 ## 15. My release decision
 

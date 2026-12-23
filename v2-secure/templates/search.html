@@ -6,12 +6,17 @@
   {{ heading('Everyday checking · ' ~ account.number, 'Transaction activity') }}
   <section class="panel">
     <form class="search" action="{{ url_for('portal.search') }}" method="get" role="search">
-      <label>Search by description<input type="search" name="q" value="{{ q }}" placeholder="e.g. Monthly Salary" maxlength="100"></label>
+      <label>Search by description
+        <input type="search" name="q" value="{{ q }}" placeholder="e.g. Monthly Salary"
+               maxlength="{{ text_fields.q.limit }}" pattern="{{ text_fields.q.pattern }}" title="{{ text_fields.q.hint }}">
+      </label>
       <button class="btn" type="submit">{{ icon('search') }} Search</button>
       {% if q %}<a class="text-link" href="{{ url_for('portal.search') }}">Clear</a>{% endif %}
     </form>
-    <div class="split"><h2>{{ 'Search results' if q else 'All transactions' }}</h2><small>{{ items|length }} found</small></div>
-    {{ activity(items) }}
+    {% if items is not none %}
+      <div class="split"><h2>{{ 'Search results' if q else 'All transactions' }}</h2><small>{{ items|length }} found</small></div>
+      {{ activity(items) }}
+    {% endif %}
   </section>
 </div>
 {% endblock %}

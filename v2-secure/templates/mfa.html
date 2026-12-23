@@ -3,12 +3,23 @@
 {% block panel %}
 <span class="symbol">{{ icon('lock') }}</span>
 <h1>Verify your identity</h1>
+{% if demo_otp %}
+<p>Find the six-digit code in the <strong>PowerShell window running the secure portal</strong>. Codes change every 30 seconds.</p>
+{% else %}
 <p>Enter the six-digit code from your authenticator. Codes change every 30 seconds.</p>
+{% endif %}
 <form class="fields" method="post">
   <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
   <label>Verification code<input type="text" class="otp" name="code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code" required></label>
   <button class="btn" type="submit">Verify and sign in {{ icon('arrow') }}</button>
 </form>
-{% if demo_otp %}<p class="subtle">Classroom mode · Check the local server console. <a href="{{ url_for('auth.mfa') }}">Refresh code</a></p>{% endif %}
+{% if demo_otp %}
+<p class="subtle">Code expired? <a href="{{ url_for('auth.mfa') }}">Refresh code</a> and check PowerShell again.</p>
+{% else %}
+<details>
+  <summary>Using a classroom demo account?</summary>
+  <p>Console codes are off. Start the portal with <code>-DemoOtpConsole</code> in a private PowerShell window, then sign in again.</p>
+</details>
+{% endif %}
 <a href="{{ url_for('auth.login') }}">Return to sign in</a>
 {% endblock %}

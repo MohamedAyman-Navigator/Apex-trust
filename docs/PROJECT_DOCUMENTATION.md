@@ -4,25 +4,23 @@
 
 | Review detail | Record |
 | --- | --- |
-| Accountable sponsor | Company Manager, ApexTrust Bank |
+| Project owner | Mohamed Ayman · Company Manager & Project Lead |
 | Sector and service | Finance → Retail banking → Online Banking Portal |
 | Setting | Fictional bank · Windows classroom · Synthetic USD accounts |
 | Evidence checkpoint | 23 December 2026 · Burp Suite Professional v2026.11 |
 | Decision | Approve a supervised local demonstration. Public launch remains on hold. |
-| Course / section / instructor | [COURSE] · [SECTION] · [INSTRUCTOR] |
-| Team and submission date | [TEAM NAME] · [SUBMISSION DATE] |
+| Course | Software Security / Secure Web Development |
 
-| Team member | Name | Student ID | Role |
-| --- | --- | --- | --- |
-| 1 | [NAME] | [ID] | Company Manager and release decision |
-| 2 | [NAME] | [ID] | Flask application and customer experience |
-| 3 | [NAME] | [ID] | SQLite ledger and transaction integrity |
-| 4 | [NAME] | [ID] | Authentication and access control |
-| 5 | [NAME] | [ID] | HTTPS, deployment and configuration review |
-| 6 | [NAME] | [ID] | Security tests and evidence review |
-| 7 (optional) | [NAME] | [ID] | Documentation, slides and recording |
+## Team roster
 
-For a six-person team I assign the final row’s responsibilities to the manager and evidence reviewer.
+| Name | Student ID | Role |
+| --- | --- | --- |
+| Mohamed Ayman | 412400556 | Company Manager & Project Lead |
+| Abdallah Refaat | 412400364 | Backend & Security Engineering Lead |
+| Omar Elmalah | 412400417 | Security Testing & Vulnerability Assessment (Burp Suite / sqlmap) |
+| Hamed Ghoneim | 412400159 | Platform, TLS & Firewall Lead |
+| Hamed Atef | 412400160 | Application Security & Hardening Verification |
+| Mohamed Samir | 412400586 | Documentation, Evidence Review & Presentation Lead |
 
 ### My decision
 
@@ -201,6 +199,8 @@ On **23 December 2026**, I compared the team’s two reports for the local porta
 | [9 · Backup file](../scans/before/burp_before.html#9) | Informational · 36 | Route heuristics on numbered account and receipt paths. The report does not establish that 36 backup files existed. |
 | [10 · Email](../scans/before/burp_before.html#10) and [11 · card number](../scans/before/burp_before.html#11) | Informational · 2 | The sign-in placeholder and SVG coordinate matches also appear in the second report. |
 
+**Observed authentication bypass.** In [Burp record 1.2](../scans/before/burp_before.html#1.2), the SQL injection check on the `/login` password parameter bypassed authentication and returned the **Admin Bank Overview** directly. The HTTP 200 response contained the staff headings *Bank overview*, *Users and accounts* and *Audit log*. The comparison response was HTTP 401. I retained only those headings in the shared evidence. The finding’s Tentative scanner rating remains unchanged.
+
 The informational subtotal reconciles to **9 + 1 + 3 + 2 + 36 + 2 = 53**. Severity describes the reported impact. I retain Burp’s confidence ratings so the panel can distinguish a tentative observation from a demonstrated outcome.
 
 ### 5.3 After findings and management decisions
@@ -331,14 +331,14 @@ I used the OWASP guidance on [parameterized queries](https://cheatsheetseries.ow
 
 | Deliverable | Link or team entry |
 | --- | --- |
-| GitHub repository URL | [INSERT GITHUB REPOSITORY URL] |
-| Google Drive recorded demo URL | [INSERT GOOGLE DRIVE RECORDED DEMO URL] |
-| Burp Suite Professional v2026.11 · Before | [`scans/before/burp_before.html`](../scans/before/burp_before.html) · HTTP `127.0.0.1:5000` |
-| Burp Suite Professional v2026.11 · After | [`scans/after/burp_after.html`](../scans/after/burp_after.html) · HTTPS `127.0.0.1:8443` |
+| GitHub Repository URL | [https://github.com/MohamedAyman-Navigator/Apex-trust](https://github.com/MohamedAyman-Navigator/Apex-trust) |
+| Google Drive Practical Recording URL | [View the practical demonstration](https://drive.google.com/file/d/1eSue-CHa3Z_hyagyYCbLfaLz2sSqvk2m/view?usp=sharing) |
+| Before Scan Report · Burp Suite Professional v2026.11 | [`scans/before/burp_before.html`](../scans/before/burp_before.html) · HTTP `127.0.0.1:5000` |
+| After Scan Report · Burp Suite Professional v2026.11 | [`scans/after/burp_after.html`](../scans/after/burp_after.html) · HTTPS `127.0.0.1:8443` |
 | Locally measured results | [Before](../scans/before/config_check.md) · [After](../scans/after/config_check.md) |
 | Executive materials | [Slide text and notes](PRESENTATION_SLIDES.md) · [PowerPoint](ApexTrust_Bank_Security_Presentation.pptx) |
 | Recording plan and startup | [Seven-minute walkthrough](DEMO_CHECKLIST.md) · [Project README](../README.md) |
 
-**Company Manager approval** · [NAME] · [SIGNATURE] · [DATE]
+**Report owner** · Mohamed Ayman · Company Manager & Project Lead · 23 December 2026
 
 **Review outcome** · Classroom demonstration approved. External release requires completion of the remaining conditions.

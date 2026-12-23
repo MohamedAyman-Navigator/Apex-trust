@@ -7,7 +7,11 @@
     <div class="eyebrow">Request {{ code }}</div>
     <h1>{{ {400:'Check your request', 401:'Sign in required', 403:'Access denied', 404:'Page not found', 405:'Method unavailable', 413:'Request too large', 429:'Please wait'}.get(code,'Request unavailable') }}</h1>
     <p>{{ message }}</p>
-    <a class="btn" href="{{ url_for('portal.index') }}">Return home {{ icon('arrow') }}</a>
+    {% if code == 429 %}
+      <a class="btn" href="{{ url_for('auth.login') }}">Return to sign in {{ icon('arrow') }}</a>
+    {% else %}
+      <a class="btn" href="{{ url_for('portal.index') }}">Return home {{ icon('arrow') }}</a>
+    {% endif %}
   </section>
 </div>
 {% endblock %}

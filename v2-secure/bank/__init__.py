@@ -11,7 +11,8 @@ from flask import Flask
 
 from . import auth, portal, security
 from .credentials import HASHER
-from .store import close_db
+from .store import close_db, get_db, upgrade_text_limits
+from .validation import TEXT_FIELDS
 
 ROOT = Path(__file__).resolve().parents[1]
 PROJECT = ROOT.parent
@@ -63,7 +64,11 @@ def create_app(config=None):
     app.extensions["otp_cipher"] = Fernet(app.config["OTP_ENCRYPTION_KEY"])
     app.extensions["dummy_hash"] = HASHER.hash(secrets.token_urlsafe(32))
     app.teardown_appcontext(close_db)
+    if Path(app.config["DATABASE"]).is_file():
+        with app.app_context():
+            upgrade_text_limits(get_db())
     app.jinja_env.filters.update(money=money, date_label=date_label)
+    app.jinja_env.globals["text_fields"] = TEXT_FIELDS
     security.install(app)
     app.register_blueprint(auth.bp)
     app.register_blueprint(portal.bp)

@@ -1,6 +1,8 @@
 # ApexTrust Bank | Seven-minute recording plan
 
-**Presenter** · Company Manager, Digital Banking
+**Presenter** · Mohamed Ayman, Company Manager & Project Lead
+
+[Watch the practical recording](https://drive.google.com/file/d/1eSue-CHa3Z_hyagyYCbLfaLz2sSqvk2m/view?usp=sharing) · [GitHub repository](https://github.com/MohamedAyman-Navigator/Apex-trust)
 
 **Audience** · University review panel
 
@@ -8,7 +10,7 @@
 
 ## Prepare before recording
 
-- [ ] Confirm the team names, IDs and disclosure permissions in the [management report](PROJECT_DOCUMENTATION.md).
+- [ ] Check the six names, student IDs and roles on slide 2 against the [official roster](PROJECT_DOCUMENTATION.md#team-roster).
 - [ ] Run `.\scripts\setup.ps1` from `E:\Sec`. It preserves existing ledgers. Check the current balances before rehearsing. A clean seed places $12,480.50 in Alice’s account and $8,675.25 in Bob’s.
 - [ ] Use one terminal for `.\scripts\run_baseline.ps1` and a separate private terminal for `.\scripts\run_secure.ps1 -DemoOtpConsole`. Keep the second terminal outside the screen capture.
 - [ ] Use separate browser profiles for HTTP and HTTPS because cookies share a host across ports. Use a third, private profile for staff. Confirm that the HTTPS address is the exact loopback address and review the self-signed certificate against the generated local PEM. Keep normal browser certificate checks enabled.
@@ -21,9 +23,9 @@
 
 | Time | Screen and action | What I explain as manager |
 | --- | --- | --- |
-| 0:00–0:30 | Slides 1–3 and the landing page | “I manage digital banking at ApexTrust. I asked for one customer experience in two builds, with a separate ledger for each.” Point out the two local ports. |
+| 0:00–0:30 | Slides 1–3 and the landing page | “I manage digital banking at ApexTrust. I asked for one customer experience in two builds, with a separate ledger for each.” Introduce the six project roles on slide 2 and point out the two local ports on slide 3. |
 | 0:30–1:10 | Slides 4–6 and the access matrix | Identify identities, balances, credentials and receipts. Explain the difference between a customer’s records and the administrator’s bank-wide status view. |
-| 1:10–1:55 | Prototype and [first review](INITIAL_REVIEW.md) | Show the prototype banner, ordinary sign-in and dashboard. Show the basic query and missing role and ownership decisions in the source. Keep the comparison at code-review level. |
+| 1:10–1:55 | Prototype and [first review](INITIAL_REVIEW.md) | Show the prototype banner, ordinary sign-in and dashboard. Show the redacted [Burp record 1.2](../scans/before/burp_before.html#1.2). The prototype returned the Admin Bank Overview on a login check. Explain the corrected access controls without displaying private request data. |
 | 1:55–2:45 | Slides 7–9 and HTTPS sign-in | Show the registration policy, return to sign-in and enter the seeded Alice credentials off camera. Show the six-digit challenge without displaying the code. Complete it privately, then show the rotated session policy and account limit in the code. |
 | 2:45–3:35 | Alice’s Overview, Account details, Activity and Support | Read the account number and balance. Search for `Salary`, open Monthly Salary and show its receipt. Submit “Please confirm my statement date.” Show the note history. |
 | 3:35–4:20 | Transfer, receipt and slide 10 | Send `85.00` to Bob’s `1000207316` with memo “Shared travel costs”. Confirm the signed receipt, return to Overview and reconcile Alice’s new balance. |
@@ -49,4 +51,4 @@ Each successful transfer persists. If the demonstration follows a rehearsal, rea
 - [ ] If a browser session idles for 15 minutes, sign in again. Use the automated time-control tests to explain lockout without consuming recording time.
 - [ ] If either listener is unavailable, use the saved configuration reports and clearly identify their capture date. Present completed work only.
 - [ ] Confirm every temporarily frozen account is active, sign out and stop both processes with Ctrl+C. Close the private terminal.
-- [ ] Review the recording for secrets and identifying details. Add the approved GitHub and Google Drive recording URLs to [section 8](PROJECT_DOCUMENTATION.md) and the README. Check the audience’s read permissions and confirm both redacted Burp reports open locally.
+- [ ] Review the recording for secrets and identifying details. Verify the GitHub and Drive links on [slide 14](PRESENTATION_SLIDES.md) and in [section 8](PROJECT_DOCUMENTATION.md#section-8--submission-links). Confirm both redacted Burp reports open locally.

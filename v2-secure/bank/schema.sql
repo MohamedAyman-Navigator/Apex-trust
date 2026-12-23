@@ -21,7 +21,7 @@ CREATE TABLE transactions (
     id INTEGER PRIMARY KEY,
     account_id INTEGER NOT NULL REFERENCES accounts(id),
     amount_cents INTEGER NOT NULL CHECK(amount_cents <> 0),
-    description TEXT NOT NULL CHECK(length(description) BETWEEN 1 AND 120),
+    description TEXT NOT NULL CHECK(length(description) BETWEEN 1 AND 140),
     counterparty TEXT NOT NULL,
     transfer_ref TEXT,
     created_at INTEGER NOT NULL,
@@ -32,7 +32,7 @@ CREATE INDEX activity ON transactions(account_id, created_at DESC, id DESC);
 CREATE TABLE support_notes (
     id INTEGER PRIMARY KEY,
     user_id INTEGER NOT NULL REFERENCES users(id),
-    body TEXT NOT NULL CHECK(length(body) BETWEEN 1 AND 1000),
+    body TEXT NOT NULL CHECK(length(body) BETWEEN 1 AND 500),
     created_at INTEGER NOT NULL
 ) STRICT;
 CREATE INDEX notes_by_user ON support_notes(user_id, created_at DESC);

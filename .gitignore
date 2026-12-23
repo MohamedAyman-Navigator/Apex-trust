@@ -2,7 +2,9 @@
 .venv-temp/
 .local/
 __pycache__/
-*.py[cod]
+*.pyc
+*.pyo
+*.pyd
 .pytest_cache/
 .ruff_cache/
 .coverage
@@ -16,6 +18,8 @@ htmlcov/
 *.pem
 *.key
 *.pfx
+*.p12
+*.jks
 *.log
 *.bak
 *.tmp
@@ -28,3 +32,6 @@ scans/before/*
 scans/after/*
 !scans/*/.gitkeep
 !scans/*/config_check.md
+# Publish only the reviewed HTML paths. Original exports belong under .local/.
+!scans/before/burp_before.html
+!scans/after/burp_after.html

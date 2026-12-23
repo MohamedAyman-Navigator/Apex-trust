@@ -60,4 +60,14 @@ if __name__ == "__main__":
     portal = create_app()
     if not Path(portal.config["DATABASE"]).is_file():
         raise SystemExit("Run scripts/setup.ps1 before starting the portal.")
+    print("ApexTrust secure portal (v2)  https://127.0.0.1:8443/login", flush=True)
+    print("For demo accounts, use the v2 password column in README.md.", flush=True)
+    if portal.config["DEMO_OTP_CONSOLE"]:
+        print("Keep this window private. A code appears here after the password is accepted.", flush=True)
+    else:
+        print(
+            "Authenticator mode. For classroom codes, restart with "
+            r".\scripts\run_secure.ps1 -DemoOtpConsole",
+            flush=True,
+        )
     asyncio.run(serve(asgi_app(portal), server_config()))

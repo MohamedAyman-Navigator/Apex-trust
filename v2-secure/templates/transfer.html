@@ -12,7 +12,11 @@
         <input type="hidden" name="payment_token" value="{{ payment_token }}">
         <label>Recipient account number<input name="recipient" type="text" inputmode="numeric" autocomplete="off" maxlength="10" placeholder="10 digits" required></label>
         <label>Amount (USD)<input type="text" name="amount" inputmode="decimal" maxlength="12" placeholder="0.00" required></label>
-        <label>Memo (optional)<input type="text" name="memo" maxlength="120" placeholder="What’s this for?"></label>
+        <label>Memo (optional)
+          <input type="text" name="memo" placeholder="What’s this for?" aria-describedby="memo-help"
+                 maxlength="{{ text_fields.memo.limit }}" pattern="{{ text_fields.memo.pattern }}" title="{{ text_fields.memo.hint }}">
+        </label>
+        <small id="memo-help">Up to {{ text_fields.memo.limit }} characters. {{ text_fields.memo.hint }}</small>
         <button class="btn" type="submit" {% if account.frozen %}disabled{% endif %}>Send money {{ icon('send') }}</button>
       </form>
     </section>

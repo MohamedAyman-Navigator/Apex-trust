@@ -29,6 +29,7 @@ from .credentials import (
 )
 from .security import end_session, recheck, rotate_session
 from .store import atomic, audit, client_ip, get_db
+from .validation import TEXT_FIELDS
 
 bp = Blueprint("auth", __name__)
 
@@ -48,11 +49,14 @@ def register():
         return overview(g.user)
     if request.method != "POST":
         return render_template("register.html")
-    name = request.form.get("name", "").strip()
+    name = request.form.get("name", "")
+    if error := TEXT_FIELDS["name"].error(name):
+        return invalid("register.html", error)
+    name = name.strip()
     email = request.form.get("email", "").strip().lower()
     password = request.form.get("password", "")
-    if not (1 <= len(name) <= 80 and name.isprintable() and valid_email(email)):
-        return invalid("register.html", "Enter a valid name and email address.")
+    if not valid_email(email):
+        return invalid("register.html", "Enter a valid email address.")
     if not strong_password(password):
         return invalid("register.html", "Your password must meet all the requirements below.")
 
@@ -152,7 +156,11 @@ def login():
         blocked = failure(db, user["id"] if user else None, tag, "password", now, counts)
     if blocked:
         raise TooManyRequests(retry_after=current_app.config["LOCK_SECONDS"])
-    return invalid("login.html", "Check your email and password.", 401)
+    return invalid(
+        "login.html",
+        "We could not verify your email and password. Check for extra spaces and try again.",
+        401,
+    )
 
 
 @bp.route("/mfa", methods=["GET", "POST"])
@@ -176,7 +184,12 @@ def mfa():
         if request.method != "POST":
             if demo and request.method == "GET":
                 if step > record["last_totp_step"]:
-                    print(f"[Classroom only] Current verification code: {factor.at(now)}", flush=True)
+                    remaining = factor.interval - now % factor.interval
+                    print(
+                        f"[Classroom only] Current verification code: {factor.at(now)} "
+                        f"({remaining}s left). If it expires, select Refresh code.",
+                        flush=True,
+                    )
                 else:
                     print(
                         "[Classroom only] Code already used. Wait for the next interval and refresh.",

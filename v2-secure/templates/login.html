@@ -2,11 +2,15 @@
 {% block title %}Sign in{% endblock %}
 {% block panel %}
 <h1>Welcome back</h1>
-<p>Sign in to your ApexTrust account.</p>
+<p>Secure portal · Step 1 of 2</p>
 <form class="fields" method="post">
   <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
   <label>Email address<input type="email" name="email" autocomplete="username" maxlength="254" placeholder="you@example.com" required></label>
-  <label>Password<input type="password" name="password" autocomplete="current-password" maxlength="128" required></label>
+  <label>Password
+    <input type="password" name="password" autocomplete="current-password" maxlength="128"
+           aria-describedby="password-help" required>
+  </label>
+  <small id="password-help">Using a demo account? Copy only the <strong>v2 password</strong> from README.md. Capital letters and symbols matter.</small>
   <button class="btn" type="submit">Continue {{ icon('arrow') }}</button>
 </form>
 <p class="subtle">New to ApexTrust? <a href="{{ url_for('auth.register') }}">Open an account</a></p>

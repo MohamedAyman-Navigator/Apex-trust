@@ -5,6 +5,7 @@ from collections import Counter
 from dataclasses import dataclass
 from itertools import combinations
 from pathlib import Path
+from urllib.parse import urlsplit
 from zipfile import ZipFile
 
 from lxml import html
@@ -85,6 +86,39 @@ def read_briefs():
     if [b.number for b in briefs] != list(range(1, 16)):
         raise ValueError("Expected the 15 consecutive numbered sections in the slide source.")
     return briefs
+
+
+def submission_links(brief):
+    """Read the visible labels and link targets from the governance slide."""
+    links = []
+    for key, host in (("Repository", "github.com"), ("Recording", "drive.google.com")):
+        link = re.fullmatch(r"\[([^]]+)\]\((https://[^\s)]+)\)", brief.fields[key])
+        if not link or urlsplit(link[2]).netloc != host:
+            raise ValueError(f"Check the {key} link on slide 14.")
+        links.append((link[1], link[2]))
+    return links
+
+
+def check_submission(briefs):
+    """Keep the roster, accountable owners and links in the three deliverables aligned."""
+    team, evidence = briefs[1], briefs[13]
+    if team.table[0] != ["Name", "Student ID", "Role"] or len(team.rows) != 6:
+        raise ValueError("Slide 2 needs six team members with names, IDs and roles.")
+    names, ids, roles = zip(*team.rows)
+    if (len(set(names)) != 6 or len(set(ids)) != 6 or not all(roles)
+            or not all(re.fullmatch("[0-9]{9}", number) for number in ids)):
+        raise ValueError("Check the six unique names, nine-digit IDs and assigned roles.")
+    if len(evidence.rows) != 7 or any(status != "Complete" for _, status, _ in evidence.rows):
+        raise ValueError("Review the seven completed evidence records on slide 14.")
+    if {owner for _, _, owner in evidence.rows} != set(names):
+        raise ValueError("Use the official roster for the evidence owners.")
+    roster = ["| " + " | ".join(row) + " |" for row in team.rows]
+    for path in (DOCS.parent / "README.md", DOCS / "PROJECT_DOCUMENTATION.md"):
+        text = path.read_text(encoding="utf-8")
+        if any(text.count(row) != 1 for row in roster):
+            raise ValueError(f"The roster in {path.name} differs from slide 2.")
+        if any(f"]({url})" not in text for _, url in submission_links(evidence)):
+            raise ValueError(f"The submission links in {path.name} differ from slide 14.")
 
 
 def check_burp_counts(brief):
@@ -333,6 +367,29 @@ def cover(slide, b):
     box(slide, 9.70, 5.65, 0.87, 0.71, GOLD, MSO_SHAPE.ISOSCELES_TRIANGLE)
 
 
+def team_roster(slide, b):
+    grid = table(slide, b.table, [0.22, 0.16, 0.62], y=2.25, h=4.43, size=15.2).table
+    for row in range(len(b.table)):
+        paragraph = grid.cell(row, 1).text_frame.paragraphs[0]
+        paragraph.alignment = PP_ALIGN.CENTER
+        if row:
+            paragraph.font.color.rgb = color(MINT)
+
+
+def governance(slide, b):
+    table(slide, b.table, [0.53, 0.17, 0.30], y=2.20, h=3.86, size=14.7)
+    locations = [(LEFT, 7.82), (LEFT + 8.00, FULL - 8.00)]
+    for (caption, url), (x, width) in zip(submission_links(b), locations):
+        button = label(
+            slide, x, 6.25, width, 0.55, caption, 13.5, MINT, True,
+            align=PP_ALIGN.CENTER, wrap=False,
+        )
+        solid(button.fill, BLUE)
+        button.click_action.hyperlink.address = url
+        button._element.nvSpPr.cNvPr.set("descr", f"Open {caption}")
+        line(slide, x, 6.80, x + width, 6.80, SEA, 1.2)
+
+
 def architecture(slide, b):
     for i, (part, desc) in enumerate(b.rows):
         x = LEFT + 3.085 * i
@@ -453,8 +510,7 @@ def render(slide, b):
     if n == 1:
         cover(slide, b)
     elif n == 2:
-        list_rows(slide, b.rows, LEFT, 2.32, 5.38, 1.45)
-        screenshot(slide, b, 6.52, 2.28, 6.13)
+        team_roster(slide, b)
     elif n == 3:
         architecture(slide, b)
     elif n == 4:
@@ -518,7 +574,7 @@ def render(slide, b):
     elif n == 13:
         comparison(slide, b)
     elif n == 14:
-        table(slide, b.table, [0.53, 0.17, 0.30], h=4.23, size=15.4)
+        governance(slide, b)
     elif n == 15:
         final_decision(slide, b)
     footer(slide, n)
@@ -547,6 +603,16 @@ def verify(path, briefs):
     saved = Presentation(path)
     if len(saved.slides) != 15:
         raise RuntimeError("Expected exactly 15 slides.")
+    roster = next(shape.table for shape in saved.slides[1].shapes if shape.has_table)
+    rows = [[cell.text for cell in row.cells] for row in roster.rows]
+    if rows[1:] != briefs[1].rows:
+        raise RuntimeError("The saved roster must match all six names, IDs and roles.")
+    links = {
+        rel.target_ref for rel in saved.slides[13].part.rels.values()
+        if rel.is_external and rel.reltype.endswith("/hyperlink")
+    }
+    if links != {url for _, url in submission_links(briefs[13])}:
+        raise RuntimeError("The two submission links are missing or incorrect on slide 14.")
     for slide, b in zip(saved.slides, briefs):
         if slide.notes_slide.notes_text_frame.text != b.notes:
             raise RuntimeError(f"Speaker notes missing from slide {b.number}")
@@ -567,10 +633,11 @@ def verify(path, briefs):
 
 def main():
     briefs = read_briefs()
+    check_submission(briefs)
     deck = Presentation()
     deck.slide_width, deck.slide_height = Inches(W), Inches(H)
     deck.core_properties.title = "ApexTrust Bank — Online Banking Portal"
-    deck.core_properties.author = "Company Manager, ApexTrust Bank"
+    deck.core_properties.author = "Mohamed Ayman, Company Manager & Project Lead"
     deck.core_properties.subject = "Pre-launch software security review"
     deck.core_properties.keywords = "Burp Suite Professional v2026.11, Flask, SQLite, classroom banking"
     for brief in briefs:
@@ -579,7 +646,10 @@ def main():
     deck.save(draft)
     verify(draft, briefs)
     draft.replace(OUTPUT)
-    print(f"Built and reopened {OUTPUT.name} | 15 slides | 15 speaker notes | Burp counts, bounds and content overlap checked")
+    print(
+        f"Built and reopened {OUTPUT.name} | 15 slides with notes | six members and two links "
+        "| Burp counts, bounds and content overlap checked"
+    )
 
 
 if __name__ == "__main__":

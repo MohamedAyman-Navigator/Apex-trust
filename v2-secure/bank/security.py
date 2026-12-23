@@ -4,6 +4,7 @@ import hashlib
 import hmac
 import secrets
 import time
+from datetime import datetime
 from functools import wraps
 
 from flask import abort, current_app, g, render_template, request, session
@@ -22,7 +23,8 @@ HEADERS = {
     "X-Frame-Options": "DENY",
     "Referrer-Policy": "no-referrer",
     "Permissions-Policy": "camera=(), microphone=(), geolocation=(), payment=(), usb=()",
-    "Cache-Control": "no-store",
+    "Cache-Control": "no-store, max-age=0",
+    "Pragma": "no-cache",
     "Cross-Origin-Opener-Policy": "same-origin",
     "Cross-Origin-Resource-Policy": "same-origin",
 }
@@ -177,6 +179,13 @@ def http_error(error):
         429: "Too many unsuccessful attempts. Try again after the waiting period.",
     }
     message = public.get(error.code, "We could not complete this request. Please try again later.")
+    if error.code == 429 and isinstance(error.retry_after, int):
+        # The demo and its browser run on the same Windows workstation.
+        retry_at = datetime.fromtimestamp(int(time.time()) + error.retry_after)
+        message = (
+            "Too many unsuccessful sign-in attempts. "
+            f"Try again at {retry_at:%H:%M:%S} local time."
+        )
     response.set_data(render_template("error.html", code=error.code, message=message))
     response.content_type = "text/html; charset=utf-8"
     return response

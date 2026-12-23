@@ -5,7 +5,10 @@
 <p>Use fictional details for this classroom bank.</p>
 <form class="fields" method="post">
   <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-  <label>Full name<input type="text" name="name" autocomplete="name" maxlength="80" required></label>
+  <label>Full name
+    <input type="text" name="name" autocomplete="name" maxlength="{{ text_fields.name.limit }}"
+           pattern="{{ text_fields.name.pattern }}" title="{{ text_fields.name.hint }}" required>
+  </label>
   <label>Email address<input type="email" name="email" autocomplete="email" maxlength="254" required></label>
   <label>Password<input type="password" name="password" autocomplete="new-password" minlength="12" aria-describedby="policy" maxlength="128" required></label>
   <small id="policy">Use 12–128 characters with uppercase and lowercase letters, a digit and a special character.</small>
